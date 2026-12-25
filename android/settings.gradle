@@ -1,0 +1,56 @@
+pluginManagement {
+    def flutterSdkPath = {
+        def properties = new Properties()
+        def localPropertiesFile = file("local.properties")
+        if (localPropertiesFile.exists()) {
+            localPropertiesFile.withInputStream { properties.load(it) }
+        }
+        def flutterSdkPath = properties.getProperty("flutter.sdk")
+                ?: System.getenv("FLUTTER_ROOT")
+        if (!flutterSdkPath) {
+            // CI (GitHub Actions + flutter-action) puts flutter on PATH
+            // but does not always export FLUTTER_ROOT or create
+            // local.properties before the Gradle wrapper step runs.
+            // Derive the SDK root from the flutter executable on PATH:
+            // <sdk>/bin/flutter -> <sdk>
+            def pathEnv = System.getenv("PATH") ?: ""
+            for (dir in pathEnv.split(File.pathSeparator)) {
+                if (!dir) continue
+                def exe = new File(dir, "flutter")
+                if (exe.exists()) {
+                    def candidate = exe.canonicalFile.parentFile.parentFile
+                    if (new File(candidate, "packages/flutter_tools/gradle").exists()) {
+                        flutterSdkPath = candidate.absolutePath
+                        break
+                    }
+                }
+            }
+        }
+        assert flutterSdkPath != null,
+            "flutter.sdk not set in local.properties, FLUTTER_ROOT is not set, and flutter was not found on PATH"
+        // The flutter-plugin-loader plugin reads local.properties itself
+        // and fails if the file is missing (fresh CI checkout). Create /
+        // complete it here, before the plugins block runs.
+        if (!properties.getProperty("flutter.sdk")) {
+            def escaped = flutterSdkPath.replace("\\", "\\\\")
+            localPropertiesFile.append("flutter.sdk=${escaped}\n")
+        }
+        return flutterSdkPath
+    }()
+
+    includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
+
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id "dev.flutter.flutter-plugin-loader" version "1.0.0"
+    id "com.android.application" version "9.3.1" apply false
+    id "org.jetbrains.kotlin.android" version "2.4.20" apply false
+}
+
+include ":app"

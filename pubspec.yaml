@@ -1,0 +1,29 @@
+name: bot_hosting_app
+description: Python / Telegram bot hosting app (YUTA). UI + backend API client; real bot running needs the VPS/Docker backend described in README.md.
+publish_to: 'none'
+version: 1.4.0+8
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: '>=1.2.2 <2.0.0'
+  file_picker: ^12.0.0
+  webview_flutter: '>=4.10.0 <5.0.0'
+  url_launcher: '>=6.3.1 <7.0.0'
+  shared_preferences: '>=2.3.3 <3.0.0'
+  web_socket_channel: '>=3.0.1 <4.0.0'
+  package_info_plus: '>=8.0.0 <11.0.0'
+  open_filex: '>=4.5.0 <5.0.0'
+  path_provider: '>=2.1.4 <3.0.0'
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

@@ -1,0 +1,45 @@
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+def newBuildDir = rootProject.layout.buildDirectory.dir("../../build").get()
+rootProject.layout.buildDirectory.value(newBuildDir)
+
+subprojects {
+    def newSubprojectBuildDir = newBuildDir.dir(project.name)
+    project.layout.buildDirectory.value(newSubprojectBuildDir)
+}
+subprojects {
+    project.evaluationDependsOn(":app")
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.layout.buildDirectory
+}
+
+// The CI workflow generates the wrapper with an old Gradle version
+// pinned on its command line. Flutter 3.50 / AGP 9.3.1 need Gradle
+// 9.5.0, so force the wrapper distribution here. Remove this block
+// once the workflow generates the wrapper with 9.5.0 directly.
+tasks.named("wrapper") {
+    gradleVersion = "9.5.0"
+    distributionType = Wrapper.DistributionType.BIN
+    doFirst {
+        gradleVersion = "9.5.0"
+        distributionUrl = "https://services.gradle.org/distributions/gradle-9.5.0-bin.zip"
+    }
+}
+
+// AGP 9.3.1 lint crashes on webview_flutter_android
+// (lintVitalAnalyzeRelease: NoSuchMethodError List.removeLast).
+// Analyze + tests still gate the build; skip only vital lint.
+subprojects {
+    tasks.configureEach {
+        if (name.startsWith("lintVital")) {
+            enabled = false
+        }
+    }
+}

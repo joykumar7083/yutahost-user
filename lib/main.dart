@@ -1,0 +1,512 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'api.dart';
+import 'bots_premium.dart';
+import 'config.dart';
+import 'dashboard_premium.dart';
+import 'developer_premium.dart';
+import 'models.dart';
+import 'plans_premium.dart';
+import 'screens.dart';
+import 'settings_premium.dart';
+import 'update.dart';
+import 'theme.dart';
+import 'wallet_premium.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ]);
+  final config = await AppConfig.load();
+  runApp(BotHostingApp(config: config));
+}
+
+class BotHostingApp extends StatelessWidget {
+  const BotHostingApp({super.key, required this.config});
+  final AppConfig config;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Bot Hosting',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(),
+      home: SplashScreen(config: config),
+    );
+  }
+}
+
+class AppLogo extends StatelessWidget {
+  const AppLogo({super.key, this.size = 84});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.82, end: 1),
+      duration: const Duration(milliseconds: 650),
+      curve: Curves.easeOutBack,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          gradient: AppColors.gradient,
+          borderRadius: BorderRadius.circular(size * 0.28),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.blue.withValues(alpha: 0.30),
+              blurRadius: 24,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: Icon(Icons.smart_toy_outlined,
+            color: Colors.white, size: size * 0.52),
+      ),
+    );
+  }
+}
+
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key, required this.config});
+  final AppConfig config;
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.delayed(const Duration(milliseconds: 1500), () async {
+      if (!mounted) return;
+      // If a backend + saved token exist, try to restore the session.
+      if (widget.config.hasBackend) {
+        final api = ApiClient(widget.config);
+        await api.loadToken();
+        try {
+          final user = await api.me();
+          if (!mounted) return;
+          final session = Session(config: widget.config, user: user)
+            ..api = api;
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(builder: (_) => HomeShell(session: session)),
+          );
+          return;
+        } catch (_) {
+          // Fall through to login; never block entry on a failed read.
+        }
+      }
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+            builder: (_) => AuthScreen(config: widget.config)),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: PageBackground(
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const AppLogo(),
+              const SizedBox(height: 22),
+              const FadeSlideIn(
+                child: Text('Bot Hosting',
+                    style:
+                        TextStyle(fontSize: 30, fontWeight: FontWeight.w900)),
+              ),
+              const SizedBox(height: 6),
+              const FadeSlideIn(
+                delayMs: 90,
+                child: Text(
+                  'Python / Telegram bots, online 24/7',
+                  style: TextStyle(color: AppColors.muted),
+                ),
+              ),
+              const SizedBox(height: 30),
+              SizedBox(
+                width: 150,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: const LinearProgressIndicator(
+                    minHeight: 5,
+                    color: AppColors.blue,
+                    backgroundColor: AppColors.cardBorder,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class AuthScreen extends StatefulWidget {
+  const AuthScreen({super.key, required this.config});
+  final AppConfig config;
+
+  @override
+  State<AuthScreen> createState() => _AuthScreenState();
+}
+
+class _AuthScreenState extends State<AuthScreen> {
+  late AppConfig _config = widget.config;
+  bool _isLogin = true;
+  bool _busy = false;
+  bool _showPassword = false;
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _referral = TextEditingController();
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _referral.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _enter(Session session) {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => HomeShell(session: session)),
+    );
+  }
+
+  Future<void> _submit() async {
+    final email = _email.text.trim();
+    final password = _password.text;
+    if (!_isLogin && _name.text.trim().isEmpty) {
+      showMessage(context, 'Enter your name.', type: ToastType.error);
+      return;
+    }
+    if (!email.contains('@') || password.length < 6) {
+      showMessage(
+          context, 'Enter a valid email and a password of 6+ characters.',
+          type: ToastType.error);
+      return;
+    }
+    if (!_config.hasBackend) {
+      await showServerNotConnected(context);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final api = ApiClient(_config);
+      final user = _isLogin
+          ? await api.login(email, password)
+          : await api.register(_name.text.trim(), email, password,
+              referralCode: _referral.text.trim());
+      if (!mounted) return;
+      final session = Session(config: _config, user: user)..api = api;
+      _enter(session);
+    } on ServerNotConnected {
+      if (mounted) await showServerNotConnected(context);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message, type: ToastType.error);
+    } catch (_) {
+      if (mounted) {
+        showMessage(context, 'Login failed. Try again.',
+            type: ToastType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openSettings() async {
+    final session = Session(config: _config, user: UserInfo.demo);
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+          builder: (_) => SettingsPremiumScreen(session: session)),
+    );
+    if (!mounted) return;
+    setState(() => _config = session.config);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: PageBackground(
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(22, 34, 22, 28),
+            children: [
+              const Center(child: AppLogo(size: 76)),
+              const SizedBox(height: 18),
+              const Center(
+                child: Text('Bot Hosting',
+                    style: TextStyle(
+                        fontSize: 27,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.text)),
+              ),
+              const SizedBox(height: 5),
+              const Center(
+                child: Text(
+                  'Host your Python / Telegram bot 24/7',
+                  style: TextStyle(color: AppColors.muted),
+                ),
+              ),
+              const SizedBox(height: 28),
+              GlassCard(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: AppColors.bg,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.cardBorder),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(child: _authTab('Login', _isLogin)),
+                          Expanded(child: _authTab('Register', !_isLogin)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    if (!_isLogin) ...[
+                      TextField(
+                        controller: _name,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(
+                          labelText: 'Name',
+                          prefixIcon: Icon(Icons.person_outline),
+                        ),
+                      ),
+                      const SizedBox(height: 13),
+                    ],
+                    if (!_isLogin) ...[
+                      TextField(
+                        controller: _referral,
+                        textCapitalization: TextCapitalization.characters,
+                        autocorrect: false,
+                        decoration: const InputDecoration(
+                          labelText: 'Referral code (optional)',
+                          prefixIcon: Icon(Icons.card_giftcard_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 13),
+                    ],
+                    TextField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      autocorrect: false,
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        hintText: 'you@example.com',
+                        prefixIcon: Icon(Icons.mail_outline),
+                      ),
+                    ),
+                    const SizedBox(height: 13),
+                    TextField(
+                      controller: _password,
+                      obscureText: !_showPassword,
+                      decoration: InputDecoration(
+                        labelText: 'Password',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(_showPassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined),
+                          onPressed: () =>
+                              setState(() => _showPassword = !_showPassword),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    GradientButton(
+                      label: _isLogin ? 'Login' : 'Create Account',
+                      icon: _isLogin
+                          ? Icons.login_outlined
+                          : Icons.person_add_outlined,
+                      loading: _busy,
+                      onPressed: _submit,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextButton.icon(
+                onPressed: _openSettings,
+                icon: const Icon(Icons.dns_outlined, size: 18),
+                label: Text(_config.hasBackend
+                    ? 'Server: ${_config.baseUrl}'
+                    : 'Set backend server URL'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _authTab(String label, bool selected) {
+    return GestureDetector(
+      onTap: () => setState(() => _isLogin = label == 'Login'),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: BoxDecoration(
+          gradient: selected ? AppColors.gradient : null,
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: selected ? Colors.white : AppColors.muted,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key, required this.session});
+  final Session session;
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Silent update check on launch; dialog only if a newer
+    // version is published (force update blocks until installed).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) checkAppUpdate(context, widget.session);
+    });
+  }
+
+  void _goTo(int tab) => setState(() => _tab = tab);
+
+  Future<void> _logout() async {
+    widget.session.realtime.stop();
+    await widget.session.api.logout();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(
+          builder: (_) => AuthScreen(config: widget.session.config)),
+      (_) => false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = widget.session;
+    final pages = <Widget>[
+      DashboardPremiumScreen(session: session, goTo: _goTo),
+      BotsPremiumScreen(session: session),
+      PlansPremiumScreen(session: session),
+      WalletPremiumScreen(session: session),
+      DeveloperPremiumScreen(session: session),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                gradient: AppColors.gradient,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.smart_toy_outlined,
+                  color: Colors.white, size: 19),
+            ),
+            const SizedBox(width: 10),
+            const Text('YutaHost'),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'Server settings',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                  builder: (_) => SettingsPremiumScreen(session: session)),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.logout_outlined),
+            tooltip: 'Logout',
+            onPressed: _logout,
+          ),
+        ],
+      ),
+      body: PageBackground(
+        child: IndexedStack(index: _tab, children: pages),
+      ),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.card,
+          border: Border(top: BorderSide(color: AppColors.cardBorder)),
+        ),
+        child: NavigationBar(
+          height: 66,
+          backgroundColor: Colors.transparent,
+          indicatorColor: AppColors.blue.withValues(alpha: 0.12),
+          selectedIndex: _tab,
+          onDestinationSelected: _goTo,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home, color: AppColors.blue),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.smart_toy_outlined),
+              selectedIcon: Icon(Icons.smart_toy, color: AppColors.blue),
+              label: 'Bots',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.workspace_premium_outlined),
+              selectedIcon:
+                  Icon(Icons.workspace_premium, color: AppColors.blue),
+              label: 'Plans',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.account_balance_wallet_outlined),
+              selectedIcon:
+                  Icon(Icons.account_balance_wallet, color: AppColors.blue),
+              label: 'Wallet',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.code_outlined),
+              selectedIcon: Icon(Icons.code, color: AppColors.blue),
+              label: 'Developer',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

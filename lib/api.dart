@@ -1,0 +1,405 @@
+import 'dart:async';
+import 'dart:typed_data';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'config.dart';
+import 'models.dart';
+
+/// Thrown when an action needs the backend but none is configured.
+/// UI shows this as a clear "Server not connected" state.
+/// Demo mode NEVER returns a fake success for payment/upload/bot actions.
+class ServerNotConnected implements Exception {
+  const ServerNotConnected();
+  @override
+  String toString() =>
+      'Server not connected. Set the backend URL in Settings first.';
+}
+
+class ApiException implements Exception {
+  const ApiException(this.message, [this.statusCode]);
+  final String message;
+  final int? statusCode;
+  @override
+  String toString() => message;
+}
+
+/// Backend API client. Full contract is in README.md.
+///
+/// The app never calls SupportKori directly and holds no secrets:
+/// it asks OUR backend to create an order, opens the returned
+/// payment URL, and polls order status. The backend webhook
+/// (signature-verified) is the only source of truth for "paid".
+class ApiClient {
+  ApiClient(this.config);
+
+  final AppConfig config;
+  String? _token;
+
+  static const String _tokenKey = 'auth_token';
+  static const Duration _timeout = Duration(seconds: 20);
+
+  bool get hasBackend => config.hasBackend;
+
+  String? get token => _token;
+
+  /// WebSocket URI for [path] on the same backend (http->ws,
+  /// https->wss), with the JWT as ?token= because
+  /// web_socket_channel cannot set an Authorization header on all
+  /// platforms. WSS/HTTPS only for real users.
+  Uri wsUri(String path) {
+    final base = Uri.parse(config.baseUrl);
+    return base.replace(
+      scheme: base.scheme == 'https' ? 'wss' : 'ws',
+      path: path,
+      queryParameters: {
+        if (_token != null && _token!.isNotEmpty) 'token': _token!,
+      },
+    );
+  }
+
+  void _requireBackend() {
+    if (!hasBackend) throw const ServerNotConnected();
+  }
+
+  Future<void> loadToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    _token = prefs.getString(_tokenKey);
+  }
+
+  Future<void> _saveToken(String? token) async {
+    _token = token;
+    final prefs = await SharedPreferences.getInstance();
+    if (token == null || token.isEmpty) {
+      await prefs.remove(_tokenKey);
+    } else {
+      await prefs.setString(_tokenKey, token);
+    }
+  }
+
+  Future<void> logout() => _saveToken(null);
+
+  /// Replace the stored token (after change-password the backend
+  /// revokes the old one and returns a fresh token).
+  Future<void> setToken(String token) => _saveToken(token);
+
+  Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        if (_token != null && _token!.isNotEmpty)
+          'Authorization': 'Bearer $_token',
+      };
+
+  Uri _uri(String path) => Uri.parse('${config.baseUrl}$path');
+
+  dynamic _decode(http.Response res) {
+    dynamic body;
+    try {
+      body = res.body.isEmpty ? null : jsonDecode(res.body);
+    } catch (_) {
+      body = null;
+    }
+    if (res.statusCode >= 200 && res.statusCode < 300) return body;
+    final msg = (body is Map && body['message'] != null)
+        ? '${body['message']}'
+        : 'Server error (${res.statusCode}). Try again.';
+    throw ApiException(msg, res.statusCode);
+  }
+
+  Future<dynamic> _get(String path) async {
+    _requireBackend();
+    try {
+      return _decode(
+          await http.get(_uri(path), headers: _headers).timeout(_timeout));
+    } on TimeoutException {
+      throw const ApiException('Server took too long. Check connection.');
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException('Cannot reach server. Check the server URL.');
+    }
+  }
+
+  Future<dynamic> _post(String path, [Map<String, dynamic>? data]) async {
+    _requireBackend();
+    try {
+      return _decode(await http
+          .post(_uri(path),
+              headers: _headers, body: jsonEncode(data ?? const {}))
+          .timeout(_timeout));
+    } on TimeoutException {
+      throw const ApiException('Server took too long. Check connection.');
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException('Cannot reach server. Check the server URL.');
+    }
+  }
+
+  Future<dynamic> _send(String method, String path,
+      [Map<String, dynamic>? data]) async {
+    _requireBackend();
+    try {
+      final req = http.Request(method, _uri(path))
+        ..headers.addAll(_headers)
+        ..body = jsonEncode(data ?? const {});
+      final streamed = await req.send().timeout(_timeout);
+      return _decode(await http.Response.fromStream(streamed));
+    } on TimeoutException {
+      throw const ApiException('Server took too long. Check connection.');
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException('Cannot reach server. Check the server URL.');
+    }
+  }
+
+  /// Generic JSON calls for feature screens. Returns decoded body.
+  Future<Map<String, dynamic>> getJson(String path) async {
+    final body = await _get(path);
+    return body is Map<String, dynamic> ? body : {'data': body};
+  }
+
+  Future<Map<String, dynamic>> postJson(String path,
+      [Map<String, dynamic>? data]) async {
+    final body = await _post(path, data);
+    return body is Map<String, dynamic> ? body : {'data': body};
+  }
+
+  Future<Map<String, dynamic>> putJson(String path,
+      Map<String, dynamic> data) async {
+    final body = await _send('PUT', path, data);
+    return body is Map<String, dynamic> ? body : {'data': body};
+  }
+
+  Future<Map<String, dynamic>> deleteJson(String path) async {
+    final body = await _send('DELETE', path);
+    return body is Map<String, dynamic> ? body : {'data': body};
+  }
+
+  /// Download raw bytes (backup zip, file, logs, receipt).
+  Future<Uint8List> downloadBytes(String path,
+      {Map<String, dynamic>? postData}) async {
+    _requireBackend();
+    try {
+      final http.Response res;
+      if (postData != null) {
+        res = await http
+            .post(_uri(path), headers: _headers, body: jsonEncode(postData))
+            .timeout(const Duration(minutes: 2));
+      } else {
+        res = await http
+            .get(_uri(path), headers: _headers)
+            .timeout(const Duration(minutes: 2));
+      }
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        return res.bodyBytes;
+      }
+      _decode(res); // throws ApiException with server message
+      throw const ApiException('Download failed.');
+    } on TimeoutException {
+      throw const ApiException('Download timed out.');
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException('Download failed. Cannot reach server.');
+    }
+  }
+
+  /// Multipart upload of several files under field name [field].
+  Future<Map<String, dynamic>> uploadFiles(
+    String path, {
+    required List<({String path, String name})> files,
+    String field = 'files',
+    Map<String, String> fields = const {},
+  }) async {
+    _requireBackend();
+    final req = http.MultipartRequest('POST', _uri(path))
+      ..headers.addAll({
+        'Accept': 'application/json',
+        if (_token != null && _token!.isNotEmpty)
+          'Authorization': 'Bearer $_token',
+      })
+      ..fields.addAll(fields);
+    for (final f in files) {
+      req.files.add(await http.MultipartFile.fromPath(field, f.path,
+          filename: f.name));
+    }
+    try {
+      final streamed = await req.send().timeout(const Duration(minutes: 2));
+      final body = _decode(await http.Response.fromStream(streamed));
+      return body is Map<String, dynamic> ? body : {'data': body};
+    } on TimeoutException {
+      throw const ApiException('Upload timed out. Check connection.');
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException('Upload failed. Cannot reach server.');
+    }
+  }
+
+  // ---- Admin (X-Admin-Token, token entered by admin, never hardcoded) --
+  Future<Map<String, dynamic>> adminRequest(
+      String method, String path, String adminToken,
+      [Map<String, dynamic>? data]) async {
+    _requireBackend();
+    try {
+      final req = http.Request(method, _uri(path))
+        ..headers.addAll({
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-Admin-Token': adminToken,
+        })
+        ..body = jsonEncode(data ?? const {});
+      final streamed = await req.send().timeout(_timeout);
+      final res = await http.Response.fromStream(streamed);
+      dynamic body;
+      try {
+        body = res.body.isEmpty ? null : jsonDecode(res.body);
+      } catch (_) {
+        body = null;
+      }
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        return body is Map<String, dynamic> ? body : {'data': body};
+      }
+      final msg = (body is Map && body['detail'] != null)
+          ? '${body['detail']}'
+          : 'Server error (${res.statusCode}). Try again.';
+      throw ApiException(msg, res.statusCode);
+    } on TimeoutException {
+      throw const ApiException('Server took too long. Check connection.');
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException('Cannot reach server. Check the server URL.');
+    }
+  }
+
+  // ---- Auth -------------------------------------------------------------
+  Future<UserInfo> login(String email, String password) async {
+    final body = await _post('/api/auth/login', {
+      'email': email,
+      'password': password,
+    }) as Map<String, dynamic>;
+    await _saveToken(body['token'] as String?);
+    return UserInfo.fromJson(
+        (body['user'] as Map<String, dynamic>?) ?? body);
+  }
+
+  Future<UserInfo> register(String name, String email, String password,
+      {String referralCode = ''}) async {
+    final body = await _post('/api/auth/register', {
+      'name': name,
+      'email': email,
+      'password': password,
+      if (referralCode.trim().isNotEmpty)
+        'referral_code': referralCode.trim(),
+    }) as Map<String, dynamic>;
+    await _saveToken(body['token'] as String?);
+    return UserInfo.fromJson(
+        (body['user'] as Map<String, dynamic>?) ?? body);
+  }
+
+  Future<UserInfo> me() async {
+    final body = await _get('/api/me') as Map<String, dynamic>;
+    return UserInfo.fromJson(
+        (body['user'] as Map<String, dynamic>?) ?? body);
+  }
+
+  // ---- Bots -------------------------------------------------------------
+  Future<List<BotInfo>> listBots() async {
+    final body = await _get('/api/bots');
+    final list = body is List ? body : (body['bots'] as List? ?? const []);
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(BotInfo.fromJson)
+        .toList();
+  }
+
+  /// Multipart upload: .py or .zip file + name + env vars (KEY=VALUE lines).
+  Future<BotInfo> uploadBot({
+    required String name,
+    required String filePath,
+    required String fileName,
+    required String planId,
+    required Map<String, String> env,
+    String startupFile = '',
+  }) async {
+    _requireBackend();
+    final req = http.MultipartRequest('POST', _uri('/api/bots'))
+      ..headers.addAll({
+        'Accept': 'application/json',
+        if (_token != null && _token!.isNotEmpty)
+          'Authorization': 'Bearer $_token',
+      })
+      ..fields['name'] = name
+      ..fields['plan_id'] = planId
+      ..fields['env'] = jsonEncode(env)
+      ..fields['startup_file'] = startupFile
+      ..files.add(await http.MultipartFile.fromPath('file', filePath,
+          filename: fileName));
+    try {
+      final streamed = await req.send().timeout(const Duration(minutes: 2));
+      final body = _decode(await http.Response.fromStream(streamed));
+      final map = body as Map<String, dynamic>;
+      return BotInfo.fromJson(
+          (map['bot'] as Map<String, dynamic>?) ?? map);
+    } on TimeoutException {
+      throw const ApiException('Upload timed out. Check connection.');
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException('Upload failed. Cannot reach server.');
+    }
+  }
+
+  Future<void> botAction(String botId, String action) async {
+    // action: start | stop | restart
+    await _post('/api/bots/$botId/$action');
+  }
+
+  Future<String> botLogs(String botId) async {
+    final body = await _get('/api/bots/$botId/logs');
+    if (body is Map && body['logs'] != null) return '${body['logs']}';
+    return '$body';
+  }
+
+  // ---- Orders / payment ---------------------------------------------------
+  /// Ask OUR backend to create an order. For a plan, only [planId] is
+  /// sent and the backend sets the price. For wallet top-up, [amountBdt]
+  /// is the user-chosen amount (backend validates min/max).
+  /// Returns order id + payment URL to open in the in-app WebView.
+  Future<OrderInfo> createOrder({
+    String? planId,
+    int? amountBdt,
+    String? purpose,
+    String? couponCode,
+    String? botId,
+  }) async {
+    final body = await _post('/api/orders', {
+      if (planId != null) 'plan_id': planId,
+      if (amountBdt != null) 'amount': amountBdt,
+      'purpose': purpose ?? (planId != null ? 'plan' : 'wallet_topup'),
+      if (couponCode != null && couponCode.trim().isNotEmpty)
+        'coupon_code': couponCode.trim(),
+      if (botId != null) 'bot_id': botId,
+    }) as Map<String, dynamic>;
+    final order = OrderInfo.fromJson(
+        (body['order'] as Map<String, dynamic>?) ?? body);
+    // A 100% coupon order comes back already paid with no payment URL.
+    if (order.id.isEmpty ||
+        (!order.isPaid && (order.paymentUrl ?? '').isEmpty)) {
+      throw const ApiException(
+          'Server did not return a payment link. Try again.');
+    }
+    return order;
+  }
+
+  Future<OrderInfo> orderStatus(String orderId) async {
+    final body = await _get('/api/orders/$orderId') as Map<String, dynamic>;
+    return OrderInfo.fromJson(
+        (body['order'] as Map<String, dynamic>?) ?? body);
+  }
+}

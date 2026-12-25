@@ -1,0 +1,273 @@
+class BotInfo {
+  const BotInfo({
+    required this.id,
+    required this.name,
+    required this.status,
+    this.planName = 'Starter',
+    this.ramMb = 256,
+    this.cpuPercent = 0,
+    this.ramUsedMb = 0,
+    this.uptime = '-',
+    this.expiresAt = '-',
+    this.isDemo = false,
+    this.planId = 'starter',
+    this.restartSchedule,
+    this.autoRestart = true,
+    this.startupFile = 'main.py',
+  });
+
+  final String id;
+  final String name;
+
+  /// running | stopped | crashed | suspended | pending
+  final String status;
+  final String planName;
+  final int ramMb;
+  final double cpuPercent;
+  final int ramUsedMb;
+  final String uptime;
+  final String expiresAt;
+  final bool isDemo;
+  final String planId;
+  final String? restartSchedule;
+  final bool autoRestart;
+  final String startupFile;
+
+  bool get isRunning => status == 'running';
+
+  BotInfo copyWith({
+    String? status,
+    int? ramUsedMb,
+    double? cpuPercent,
+    String? uptime,
+    String? startupFile,
+  }) =>
+      BotInfo(
+        id: id,
+        name: name,
+        status: status ?? this.status,
+        planName: planName,
+        ramMb: ramMb,
+        cpuPercent: cpuPercent ?? this.cpuPercent,
+        ramUsedMb: ramUsedMb ?? this.ramUsedMb,
+        uptime: uptime ?? this.uptime,
+        expiresAt: expiresAt,
+        isDemo: isDemo,
+        planId: planId,
+        restartSchedule: restartSchedule,
+        autoRestart: autoRestart,
+        startupFile: startupFile ?? this.startupFile,
+      );
+
+  factory BotInfo.fromJson(Map<String, dynamic> j) => BotInfo(
+        id: '${j['id'] ?? ''}',
+        name: '${j['name'] ?? 'Unnamed bot'}',
+        status: '${j['status'] ?? 'stopped'}',
+        planName: '${j['plan_name'] ?? j['plan'] ?? 'Starter'}',
+        ramMb: (j['ram_mb'] as num?)?.toInt() ?? 256,
+        cpuPercent: (j['cpu_percent'] as num?)?.toDouble() ?? 0,
+        ramUsedMb: (j['ram_used_mb'] as num?)?.toInt() ?? 0,
+        uptime: '${j['uptime'] ?? '-'}',
+        expiresAt: '${j['expires_at'] ?? '-'}',
+        planId: '${j['plan_id'] ?? 'starter'}',
+        restartSchedule: j['restart_schedule'] as String?,
+        autoRestart: j['auto_restart'] != false,
+        startupFile: '${j['startup_file'] ?? 'main.py'}',
+      );
+
+  static const List<BotInfo> demoBots = [
+    BotInfo(
+      id: 'demo-1',
+      name: 'my-telegram-bot',
+      status: 'running',
+      planName: 'Starter',
+      ramMb: 256,
+      cpuPercent: 12,
+      ramUsedMb: 96,
+      uptime: '3d 4h',
+      expiresAt: 'Demo',
+      isDemo: true,
+    ),
+    BotInfo(
+      id: 'demo-2',
+      name: 'music-helper',
+      status: 'stopped',
+      planName: 'Pro',
+      ramMb: 512,
+      expiresAt: 'Demo',
+      isDemo: true,
+    ),
+  ];
+}
+
+class HostingPlan {
+  const HostingPlan({
+    required this.id,
+    required this.name,
+    required this.priceBdt,
+    required this.ramMb,
+    required this.cpu,
+    required this.diskGb,
+    required this.features,
+    this.popular = false,
+  });
+
+  final String id;
+  final String name;
+  final int priceBdt;
+  final int ramMb;
+  final String cpu;
+  final int diskGb;
+  final List<String> features;
+  final bool popular;
+
+  /// Display prices only. The backend MUST set the real price from
+  /// [id] when creating an order; the app never sends a plan price.
+  static const List<HostingPlan> all = [
+    HostingPlan(
+      id: 'starter',
+      name: 'Starter',
+      priceBdt: 150,
+      ramMb: 256,
+      cpu: '0.5 vCPU',
+      diskGb: 2,
+      features: [
+        '1 Python / Telegram bot',
+        '256 MB RAM, isolated container',
+        'Auto restart on crash',
+        'Live logs',
+        'Env variables',
+      ],
+    ),
+    HostingPlan(
+      id: 'pro',
+      name: 'Pro',
+      priceBdt: 250,
+      ramMb: 512,
+      cpu: '1 vCPU',
+      diskGb: 5,
+      popular: true,
+      features: [
+        '1 Python / Telegram bot',
+        '512 MB RAM, isolated container',
+        'Auto restart on crash',
+        'Live logs + longer history',
+        'Env variables',
+        'Priority support',
+      ],
+    ),
+    HostingPlan(
+      id: 'plus',
+      name: 'Plus',
+      priceBdt: 450,
+      ramMb: 1024,
+      cpu: '2 vCPU',
+      diskGb: 10,
+      features: [
+        '1 Python / Telegram bot',
+        '1 GB RAM, isolated container',
+        'Auto restart on crash',
+        'Live logs + longer history',
+        'Env variables',
+        'Priority support',
+      ],
+    ),
+  ];
+}
+
+class OrderInfo {
+  const OrderInfo({
+    required this.id,
+    required this.status,
+    this.paymentUrl,
+    this.amountBdt,
+  });
+
+  final String id;
+
+  /// pending | paid | failed | cancelled | expired
+  final String status;
+  final String? paymentUrl;
+  final num? amountBdt;
+
+  bool get isPaid => status == 'paid';
+  bool get isFinal =>
+      status == 'paid' ||
+      status == 'failed' ||
+      status == 'cancelled' ||
+      status == 'expired';
+
+  factory OrderInfo.fromJson(Map<String, dynamic> j) => OrderInfo(
+        id: '${j['order_id'] ?? j['id'] ?? ''}',
+        status: '${j['status'] ?? 'pending'}',
+        paymentUrl: (j['payment_url'] ?? j['checkout_url']) as String?,
+        amountBdt: j['amount'] as num?,
+      );
+}
+
+class UserInfo {
+  const UserInfo({
+    required this.name,
+    required this.email,
+    this.balanceBdt = 0,
+    this.planName = 'No plan',
+    this.isDemo = false,
+    this.planId,
+    this.planExpiresAt,
+    this.autoRenew = false,
+    this.trialUsed = false,
+    this.referralCode,
+    this.pendingPlanId,
+    this.telegramLinked = false,
+  });
+
+  final String name;
+  final String email;
+  final num balanceBdt;
+  final String planName;
+  final bool isDemo;
+  final String? planId;
+  final String? planExpiresAt;
+  final bool autoRenew;
+  final bool trialUsed;
+  final String? referralCode;
+  final String? pendingPlanId;
+  final bool telegramLinked;
+
+  UserInfo copyWith({num? balanceBdt, String? planName}) => UserInfo(
+        name: name,
+        email: email,
+        balanceBdt: balanceBdt ?? this.balanceBdt,
+        planName: planName ?? this.planName,
+        isDemo: isDemo,
+        planId: planId,
+        planExpiresAt: planExpiresAt,
+        autoRenew: autoRenew,
+        trialUsed: trialUsed,
+        referralCode: referralCode,
+        pendingPlanId: pendingPlanId,
+        telegramLinked: telegramLinked,
+      );
+
+  factory UserInfo.fromJson(Map<String, dynamic> j) => UserInfo(
+        name: '${j['name'] ?? 'User'}',
+        email: '${j['email'] ?? ''}',
+        balanceBdt: (j['balance'] as num?) ?? 0,
+        planName: '${j['plan_name'] ?? j['plan'] ?? 'No plan'}',
+        planId: j['plan_id'] as String?,
+        planExpiresAt: j['plan_expires_at'] as String?,
+        autoRenew: j['auto_renew'] == true,
+        trialUsed: j['trial_used'] == true,
+        referralCode: j['referral_code'] as String?,
+        pendingPlanId: j['pending_plan_id'] as String?,
+        telegramLinked: j['telegram_linked'] == true,
+      );
+
+  static const UserInfo demo = UserInfo(
+    name: 'Demo User',
+    email: 'demo@example.com',
+    balanceBdt: 0,
+    planName: 'Demo',
+    isDemo: true,
+  );
+}
