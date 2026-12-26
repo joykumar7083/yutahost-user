@@ -8,6 +8,7 @@ import 'features.dart';
 import 'models.dart';
 import 'realtime.dart';
 import 'screens.dart';
+import 'server_row.dart';
 import 'theme.dart';
 import 'upload_premium.dart';
 
@@ -477,181 +478,24 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
   }
 
   Widget _botCard(BotInfo bot) {
-    final selected = _selected.contains(bot.id);
-    final color = statusColor(bot.status);
-    final ramFrac = bot.ramMb == 0
-        ? 0.0
-        : (bot.ramUsedMb / bot.ramMb).clamp(0, 1).toDouble();
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: () {
-          if (_selectMode) {
-            _toggleSelect(bot.id);
-          } else {
-            _openBot(bot);
-          }
-        },
-        onLongPress: () {
-          if (_selectMode) return;
-          setState(() {
-            _selectMode = true;
-            _selected.add(bot.id);
-          });
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.blue.withValues(alpha: 0.05)
-                : AppColors.card,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: selected ? AppColors.blue : AppColors.cardBorder,
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  if (_selectMode) ...[
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: selected ? AppColors.blue : AppColors.card,
-                        border: Border.all(
-                          color: selected
-                              ? AppColors.blue
-                              : AppColors.cardBorder,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: selected
-                          ? const Icon(Icons.check,
-                              color: Colors.white, size: 14)
-                          : null,
-                    ),
-                    const SizedBox(width: 12),
-                  ],
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: AppColors.blue.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(Icons.terminal_outlined,
-                        color: AppColors.blue, size: 21),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          bot.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                              color: AppColors.text),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${bot.planName} - expires ${bot.expiresAt}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              color: AppColors.muted, fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _statusPill(bot.status, color),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  const Text('RAM',
-                      style: TextStyle(color: AppColors.muted, fontSize: 11)),
-                  const Spacer(),
-                  Text('${bot.ramUsedMb} / ${bot.ramMb} MB',
-                      style: const TextStyle(
-                          color: AppColors.muted, fontSize: 11)),
-                ],
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: ramFrac,
-                  minHeight: 6,
-                  backgroundColor: AppColors.cardBorder,
-                  color: AppColors.blue,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  const Text('CPU',
-                      style: TextStyle(color: AppColors.muted, fontSize: 11)),
-                  const Spacer(),
-                  Text('${bot.cpuPercent.toStringAsFixed(1)}%',
-                      style: const TextStyle(
-                          color: AppColors.muted, fontSize: 11)),
-                ],
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: (bot.cpuPercent / 100).clamp(0, 1).toDouble(),
-                  minHeight: 6,
-                  backgroundColor: AppColors.cardBorder,
-                  color: AppColors.green,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _statusPill(String status, Color color) {
-    final label = status.isEmpty
-        ? 'Unknown'
-        : status[0].toUpperCase() + status.substring(1);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-          ),
-          const SizedBox(width: 6),
-          Text(label,
-              style: TextStyle(
-                  color: color, fontSize: 11, fontWeight: FontWeight.w800)),
-        ],
-      ),
+    return ServerRow(
+      bot: bot,
+      selectMode: _selectMode,
+      selected: _selected.contains(bot.id),
+      onTap: () {
+        if (_selectMode) {
+          _toggleSelect(bot.id);
+        } else {
+          _openBot(bot);
+        }
+      },
+      onLongPress: () {
+        if (_selectMode) return;
+        setState(() {
+          _selectMode = true;
+          _selected.add(bot.id);
+        });
+      },
     );
   }
 

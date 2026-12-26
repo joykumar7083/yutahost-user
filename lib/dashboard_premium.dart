@@ -8,6 +8,7 @@ import 'features.dart';
 import 'models.dart';
 import 'realtime.dart';
 import 'screens.dart';
+import 'server_row.dart';
 import 'theme.dart';
 import 'upload_premium.dart';
 
@@ -546,112 +547,22 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
       );
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.cardBorder),
-      ),
-      child: Column(
-        children: [
-          for (var i = 0; i < _bots.length && i < 4; i++) ...[
-            if (i > 0)
-              const Divider(height: 1, thickness: 1, color: Color(0xFFEEF0F3)),
-            _botRow(_bots[i]),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _botRow(BotInfo bot) {
-    final suspended = _isSuspended(bot);
-    final color = suspended ? AppColors.red : statusColor(bot.status);
-    final label = bot.status.isEmpty
-        ? 'Unknown'
-        : bot.status[0].toUpperCase() + bot.status.substring(1);
-    final ramRatio =
-        bot.ramMb > 0 ? (bot.ramUsedMb / bot.ramMb).clamp(0.0, 1.0) : 0.0;
-
-    return Material(
-      color: suspended
-          ? const Color(0xFFFEF2F2).withValues(alpha: 0.45)
-          : Colors.transparent,
-      child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) =>
-                BotDetailPremiumScreen(session: widget.session, bot: bot),
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      bot.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14.5,
-                        color: AppColors.text,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(
-                    suspended
-                        ? Icons.lock_outline_rounded
-                        : bot.isRunning
-                            ? Icons.check_circle_outline_rounded
-                            : Icons.pause_circle_outline_rounded,
-                    size: 14,
-                    color: color,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                suspended
-                    ? '${bot.planName} · Suspended — tap to inspect'
-                    : '${bot.planName} · CPU ${bot.cpuPercent.toStringAsFixed(0)}% · RAM ${bot.ramUsedMb}/${bot.ramMb} MB · ${bot.expiresAt}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: suspended ? AppColors.red : AppColors.muted,
-                  fontSize: 12,
+    return Column(
+      children: [
+        for (var i = 0; i < _bots.length && i < 4; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: ServerRow(
+              bot: _bots[i],
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => BotDetailPremiumScreen(
+                      session: widget.session, bot: _bots[i]),
                 ),
               ),
-              if (!suspended) ...[
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    value: ramRatio,
-                    minHeight: 4,
-                    color: AppColors.blue,
-                    backgroundColor: const Color(0xFFEEF0F3),
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
-        ),
-      ),
+      ],
     );
   }
 

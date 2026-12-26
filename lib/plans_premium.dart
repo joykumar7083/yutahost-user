@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
-import 'features.dart';
 import 'models.dart';
 import 'payment.dart';
 import 'screens.dart';
@@ -102,8 +101,6 @@ class _PlansPremiumScreenState extends State<PlansPremiumScreen> {
           'bKash / Nagad / card through the payment gateway.',
           style: TextStyle(color: AppColors.muted, fontSize: 12.5),
         ),
-        const SizedBox(height: 14),
-        PlanActionsCard(session: session),
         const SizedBox(height: 14),
         TextField(
           controller: _coupon,

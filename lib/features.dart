@@ -204,6 +204,7 @@ class _PlanActionsCardState extends State<PlanActionsCard> {
   Map<String, dynamic>? _plan;
   final _coupon = TextEditingController();
   String _targetPlan = 'pro';
+  late bool _autoRestart = widget.bot.autoRestart;
   Map<String, dynamic>? _quote;
   bool _busy = false;
 
@@ -466,7 +467,8 @@ class _PlanActionsCardState extends State<PlanActionsCard> {
 }
 
 // ---------------------------------------------------------- wallet extras
-/// Transaction ledger + invoices/receipts (Wallet screen).
+/// Transaction ledger (Wallet screen) + entry tile to the separate
+/// Invoices page, so one page does not contain everything.
 class WalletExtras extends StatefulWidget {
   const WalletExtras({super.key, required this.session});
   final Session session;
@@ -477,7 +479,6 @@ class WalletExtras extends StatefulWidget {
 
 class _WalletExtrasState extends State<WalletExtras> {
   List<dynamic> _tx = const [];
-  List<dynamic> _orders = const [];
   bool _loaded = false;
 
   @override
@@ -490,11 +491,9 @@ class _WalletExtrasState extends State<WalletExtras> {
     if (widget.session.isDemo) return;
     try {
       final tx = await widget.session.api.getJson('/api/transactions');
-      final orders = await widget.session.api.getJson('/api/orders');
       if (mounted) {
         setState(() {
           _tx = (tx['transactions'] as List?) ?? const [];
-          _orders = (orders['orders'] as List?) ?? const [];
           _loaded = true;
         });
       }
@@ -559,52 +558,190 @@ class _WalletExtrasState extends State<WalletExtras> {
             ),
           ),
         const SizedBox(height: 20),
-        const Text('Invoices',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 10),
-        if (_orders.isEmpty)
-          const Text('No orders yet.',
-              style: TextStyle(color: AppColors.muted))
-        else
-          GlassCard(
-            child: Column(
-              children: [
-                for (final o in _orders.take(30))
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    leading: const Icon(Icons.receipt_long_outlined,
-                        color: AppColors.cyan, size: 19),
-                    title: Text(
-                        '${o['purpose']} - BDT ${o['amount_bdt']} '
-                        '(${o['status']})',
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text('${o['id']} - ${o['created_at']} UTC',
-                        style: const TextStyle(
-                            color: AppColors.muted, fontSize: 12)),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.download_outlined, size: 19),
-                      tooltip: 'Download receipt',
-                      onPressed: () async {
-                        try {
-                          final bytes = await widget.session.api
-                              .downloadBytes('/api/orders/${o['id']}/receipt');
-                          if (context.mounted) {
-                            await saveBytesToFile(
-                                context, bytes, 'receipt-${o['id']}.txt');
-                          }
-                        } on ApiException catch (e) {
-                          if (context.mounted) {
-                            showMessage(context, e.message);
-                          }
-                        }
-                      },
-                    ),
-                  ),
-              ],
+        GlassCard(
+          child: _tile(
+            Icons.receipt_long_outlined,
+            'Invoices',
+            'All orders and downloadable receipts',
+            () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => InvoicesScreen(session: widget.session),
+              ),
             ),
           ),
+        ),
       ],
+    );
+  }
+}
+
+/// Dedicated Invoices page: order list + receipt download.
+/// Moved out of the Wallet screen so one page is not crammed.
+class InvoicesScreen extends StatefulWidget {
+  const InvoicesScreen({super.key, required this.session});
+  final Session session;
+
+  @override
+  State<InvoicesScreen> createState() => _InvoicesScreenState();
+}
+
+class _InvoicesScreenState extends State<InvoicesScreen> {
+  List<dynamic> _orders = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (widget.session.isDemo) {
+      setState(() => _loading = false);
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final orders = await widget.session.api.getJson('/api/orders');
+      if (mounted) {
+        setState(() {
+          _orders = (orders['orders'] as List?) ?? const [];
+          _loading = false;
+        });
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'Cannot load invoices.';
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Invoices'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Refresh',
+            onPressed: _load,
+          ),
+        ],
+      ),
+      body: PageBackground(
+        child: RefreshIndicator(
+          onRefresh: _load,
+          color: AppColors.blue,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
+            children: [
+              if (widget.session.isDemo) ...[
+                demoBanner(),
+                const SizedBox(height: 14),
+              ],
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.all(30),
+                  child: Center(
+                    child: CircularProgressIndicator(color: AppColors.blue),
+                  ),
+                )
+              else if (_error != null)
+                GlassCard(
+                  child: Row(
+                    children: [
+                      const Icon(Icons.cloud_off_outlined,
+                          color: AppColors.red),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(_error!)),
+                      TextButton(onPressed: _load, child: const Text('Retry')),
+                    ],
+                  ),
+                )
+              else if (_orders.isEmpty)
+                const GlassCard(
+                  child: Column(
+                    children: [
+                      Icon(Icons.receipt_long_outlined,
+                          size: 40, color: AppColors.muted),
+                      SizedBox(height: 12),
+                      Text('No invoices yet',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                              color: AppColors.text)),
+                      SizedBox(height: 4),
+                      Text(
+                        'Plan purchases, renewals and balance top-ups '
+                        'will appear here with downloadable receipts.',
+                        textAlign: TextAlign.center,
+                        style:
+                            TextStyle(color: AppColors.muted, height: 1.45),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                GlassCard(
+                  child: Column(
+                    children: [
+                      for (final o in _orders)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          leading: const Icon(Icons.receipt_long_outlined,
+                              color: AppColors.cyan, size: 19),
+                          title: Text(
+                              '${o['purpose']} - BDT ${o['amount_bdt']} '
+                              '(${o['status']})',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700)),
+                          subtitle: Text('${o['id']} - ${o['created_at']} UTC',
+                              style: const TextStyle(
+                                  color: AppColors.muted, fontSize: 12)),
+                          trailing: IconButton(
+                            icon:
+                                const Icon(Icons.download_outlined, size: 19),
+                            tooltip: 'Download receipt',
+                            onPressed: () async {
+                              try {
+                                final bytes = await widget.session.api
+                                    .downloadBytes(
+                                        '/api/orders/${o['id']}/receipt');
+                                if (context.mounted) {
+                                  await saveBytesToFile(context, bytes,
+                                      'receipt-${o['id']}.txt');
+                                }
+                              } on ApiException catch (e) {
+                                if (context.mounted) {
+                                  showMessage(context, e.message);
+                                }
+                              }
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1315,6 +1452,7 @@ class _BotToolsScreenState extends State<BotToolsScreen> {
   bool _busy = false;
   final _coupon = TextEditingController();
   String _targetPlan = 'pro';
+  late bool _autoRestart = widget.bot.autoRestart;
 
   @override
   void initState() {
@@ -1527,6 +1665,38 @@ class _BotToolsScreenState extends State<BotToolsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Auto-start on crash',
+                        style: TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: const Text(
+                        'If the server crashes, it will start again by '
+                        'itself (max 3 restarts per hour). When off, a '
+                        'crashed server stays stopped.',
+                        style:
+                            TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                    value: _autoRestart,
+                    onChanged: _busy
+                        ? null
+                        : (v) async {
+                            setState(() => _autoRestart = v);
+                            await _run(() async {
+                              final r = await widget.session.api.postJson(
+                                  '/api/bots/${bot.id}/schedule',
+                                  {'auto_restart': v});
+                              if (mounted) {
+                                setState(() =>
+                                    _autoRestart = r['auto_restart'] == true);
+                                showMessage(
+                                    context,
+                                    v
+                                        ? 'Auto-start on crash is ON.'
+                                        : 'Auto-start on crash is OFF. A crashed server will stay stopped.');
+                              }
+                            });
+                          },
+                  ),
+                  const Divider(height: 28),
                   _sectionTitle('Renew / upgrade this bot'),
                   TextField(
                     controller: _coupon,
@@ -1727,7 +1897,7 @@ class _BotToolsScreenState extends State<BotToolsScreen> {
   Future<void> _scheduleDialog() async {
     if (!await _guard(context, widget.session)) return;
     if (!mounted) return;
-    final autoRestart = widget.bot.autoRestart;
+    final autoRestart = _autoRestart;
     final picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.now(),

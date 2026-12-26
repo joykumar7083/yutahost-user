@@ -4,6 +4,14 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+// Fixed release signing: CI decodes the keystore from GitHub Secrets
+// and exports YUTAHOST_KEYSTORE_PATH + YUTAHOST_KEYSTORE_PASSWORD
+// (alias "yutahost", PKCS12). When the env vars are absent (local
+// builds), release falls back to the debug key so builds still work.
+// Never commit the keystore or its password to the repo.
+def yutahostKeystorePath = System.getenv("YUTAHOST_KEYSTORE_PATH")
+def yutahostKeystorePassword = System.getenv("YUTAHOST_KEYSTORE_PASSWORD")
+
 android {
     namespace = "com.yuta.bothosting"
     compileSdk = flutter.compileSdkVersion
@@ -31,11 +39,23 @@ android {
         abortOnError = false
     }
 
+    signingConfigs {
+        release {
+            if (yutahostKeystorePath) {
+                storeFile = file(yutahostKeystorePath)
+                storePassword = yutahostKeystorePassword
+                keyAlias = "yutahost"
+                keyPassword = yutahostKeystorePassword
+                storeType = "PKCS12"
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: add a fixed release signing key before sharing the APK.
-            // A new key per build breaks install-over updates.
-            signingConfig = signingConfigs.debug
+            // Fixed key in CI (install-over updates keep working);
+            // debug key only as a local-build fallback.
+            signingConfig = yutahostKeystorePath ? signingConfigs.release : signingConfigs.debug
         }
     }
 }

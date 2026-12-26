@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'features.dart';
 import 'models.dart';
+import 'payment.dart';
 import 'realtime.dart';
 import 'screens.dart';
 import 'theme.dart';
@@ -42,6 +43,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
   Timer? _logTimer;
   Timer? _statsTimer;
   bool _suspendedShown = false;
+  bool _renewBusy = false;
+  bool _autoBusy = false;
   LiveLogStream? _live;
   StreamSubscription<String>? _lineSub;
   StreamSubscription<RealtimeEvent>? _eventsSub;
@@ -313,6 +316,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                       _suspendedBanner(),
                       const SizedBox(height: 14),
                     ],
+                    _renewCard(),
+                    const SizedBox(height: 14),
                     _buildActiveTab(),
                   ],
                 ),
@@ -355,7 +360,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
               ),
               const SizedBox(width: 8),
               Text(
-                '· ${_bot.planName} · Expires ${_bot.expiresAt}',
+                '· ${_bot.planName} · ${_bot.expiryCountdown}',
                 style: const TextStyle(color: AppColors.muted, fontSize: 12),
                 overflow: TextOverflow.ellipsis,
               ),
@@ -575,6 +580,249 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     );
   }
 
+
+  /// Per-server renew: expiry countdown with the date small below,
+  /// and a Renew button offering wallet or gateway payment. Reuses
+  /// the same backend renew calls the old Plans "My plan" card used
+  /// (POST /api/plan/renew with bot_id, gateway purpose 'renew').
+  Widget _renewCard() {
+    final expired = _bot.isExpired;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: expired ? const Color(0xFFFECACA) : AppColors.cardBorder),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: (expired ? AppColors.red : AppColors.blue)
+                  .withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.schedule_outlined,
+                color: expired ? AppColors.red : AppColors.blue, size: 21),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _bot.expiryCountdown,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: expired ? AppColors.red : AppColors.text,
+                  ),
+                ),
+                if (_bot.expiryDateLabel.isNotEmpty)
+                  Text(
+                    '${_bot.planName} plan · ${_bot.expiryDateLabel}',
+                    style:
+                        const TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          FilledButton.icon(
+            onPressed: _renewBusy ? null : _renewSheet,
+            icon: _renewBusy
+                ? const SizedBox(
+                    width: 15,
+                    height: 15,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white),
+                  )
+                : const Icon(Icons.autorenew_rounded, size: 17),
+            label: const Text('Renew'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.blue,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _renewSheet() async {
+    if (!widget.session.api.hasBackend) {
+      await showServerNotConnected(context);
+      return;
+    }
+    try {
+      widget.session.user = await widget.session.api.me();
+    } catch (_) {}
+    if (!mounted) return;
+    final balance = widget.session.user.balanceBdt;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text('Renew ${_bot.name}',
+                  style: const TextStyle(fontWeight: FontWeight.w900)),
+              subtitle: Text(
+                  '${_bot.expiryCountdown} · Wallet balance: '
+                  'BDT ${balance.toStringAsFixed(0)}'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.account_balance_wallet_outlined,
+                  color: AppColors.green),
+              title: const Text('Renew from wallet balance'),
+              subtitle:
+                  const Text('Instant, no gateway page'),
+              onTap: () => Navigator.of(context).pop('wallet'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.payments_outlined,
+                  color: AppColors.blue),
+              title: const Text('Renew by bKash / Nagad / Card'),
+              subtitle:
+                  const Text('Opens the secure payment gateway page'),
+              onTap: () => Navigator.of(context).pop('gateway'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'gateway') {
+      await startPayment(
+        context,
+        api: widget.session.api,
+        realtime: widget.session.realtime,
+        purpose: 'renew',
+        botId: _bot.id,
+        title: 'Renew ${_bot.name}',
+      );
+      await _refreshStats();
+      return;
+    }
+    setState(() => _renewBusy = true);
+    try {
+      final r = await widget.session.api.postJson('/api/plan/renew', {
+        'coupon_code': '',
+        'bot_id': _bot.id,
+      });
+      try {
+        widget.session.user = await widget.session.api.me();
+      } catch (_) {}
+      await _refreshStats();
+      if (mounted) {
+        showMessage(
+          context,
+          'Renewed until ${r['plan_expires_at']} UTC.',
+          type: ToastType.success,
+        );
+      }
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message, type: ToastType.error);
+    } catch (_) {
+      if (mounted) {
+        showMessage(context, 'Renew failed. Try again.',
+            type: ToastType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _renewBusy = false);
+    }
+  }
+
+  /// Auto-start on crash toggle, wired to the backend auto_restart
+  /// setting (POST /api/bots/{id}/schedule). On: a crashed server
+  /// starts again by itself (max 3 restarts/hour). Off: a crashed
+  /// server stays stopped until started manually.
+  Widget _autoStartCard() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        secondary: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: AppColors.blue.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(Icons.restart_alt_rounded,
+              color: AppColors.blue, size: 21),
+        ),
+        title: const Text(
+          'Auto-start on crash',
+          style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+              color: AppColors.text),
+        ),
+        subtitle: const Text(
+          'If the server crashes, it will start again by itself. '
+          'When off, a crashed server stays stopped.',
+          style: TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.4),
+        ),
+        value: _bot.autoRestart,
+        onChanged: _autoBusy ? null : _setAutoRestart,
+      ),
+    );
+  }
+
+  Future<void> _setAutoRestart(bool value) async {
+    if (!widget.session.api.hasBackend) {
+      await showServerNotConnected(context);
+      return;
+    }
+    setState(() {
+      _autoBusy = true;
+      _bot = _bot.copyWith(autoRestart: value);
+    });
+    try {
+      final r = await widget.session.api
+          .postJson('/api/bots/${_bot.id}/schedule', {'auto_restart': value});
+      if (mounted) {
+        setState(
+            () => _bot = _bot.copyWith(autoRestart: r['auto_restart'] == true));
+        showMessage(
+          context,
+          value
+              ? 'Auto-start on crash is ON.'
+              : 'Auto-start on crash is OFF. A crashed server will stay stopped.',
+          type: ToastType.success,
+        );
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _bot = _bot.copyWith(autoRestart: !value));
+        showMessage(context, e.message, type: ToastType.error);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _bot = _bot.copyWith(autoRestart: !value));
+        showMessage(context, 'Could not save. Try again.',
+            type: ToastType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _autoBusy = false);
+    }
+  }
+
   Widget _suspendedBanner() {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -696,13 +944,20 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
           disabled: _isSuspended,
         );
       case _PanelTab.tools:
-        return _actionCard(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _autoStartCard(),
+            const SizedBox(height: 14),
+            _actionCard(
           icon: Icons.archive_outlined,
           title: 'Backups, Schedules & Billing',
           subtitle:
               'Create and restore backups, inspect CPU/RAM usage history, schedule auto-restarts, clone, transfer, or renew from wallet.',
-          buttonLabel: 'Open Server Tools',
-          onPressed: _openTools,
+              buttonLabel: 'Open Server Tools',
+              onPressed: _openTools,
+            ),
+          ],
         );
       case _PanelTab.support:
         return _actionCard(
@@ -874,7 +1129,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: _infoCard('Expires', _bot.expiresAt),
+              child: _infoCard('Expires', _bot.expiryCountdown,
+                  subtitle: _bot.expiryDateLabel),
             ),
           ],
         ),
@@ -932,7 +1188,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     );
   }
 
-  Widget _infoCard(String label, String value) {
+  Widget _infoCard(String label, String value, {String subtitle = ''}) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -963,6 +1219,13 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
               color: AppColors.text,
             ),
           ),
+          if (subtitle.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: const TextStyle(color: AppColors.muted, fontSize: 11.5),
+            ),
+          ],
         ],
       ),
     );

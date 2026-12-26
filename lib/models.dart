@@ -35,12 +35,61 @@ class BotInfo {
 
   bool get isRunning => status == 'running';
 
+  /// Parsed expiry. Backend sends UTC timestamps like
+  /// "2027-01-24 11:43:34" (no timezone marker), so naive values
+  /// are treated as UTC.
+  DateTime? get expiresDate {
+    final raw = expiresAt.trim();
+    if (raw.isEmpty || raw == '-' || raw.toLowerCase() == 'demo') {
+      return null;
+    }
+    final parsed = DateTime.tryParse(raw.replaceFirst(' ', 'T'));
+    if (parsed == null) return null;
+    if (parsed.isUtc) return parsed;
+    return DateTime.utc(parsed.year, parsed.month, parsed.day,
+        parsed.hour, parsed.minute, parsed.second);
+  }
+
+  /// Nice countdown: "Expires in 29 days" / "Expires in 5h 12m" /
+  /// "Expired". Falls back to the raw value when unparseable.
+  String get expiryCountdown {
+    final date = expiresDate;
+    if (date == null) return expiresAt;
+    final diff = date.difference(DateTime.now().toUtc());
+    if (diff.inSeconds <= 0) return 'Expired';
+    if (diff.inDays >= 2) return 'Expires in ${diff.inDays} days';
+    if (diff.inDays == 1) return 'Expires in 1 day';
+    if (diff.inHours >= 1) {
+      return 'Expires in ${diff.inHours}h ${diff.inMinutes % 60}m';
+    }
+    if (diff.inMinutes >= 1) return 'Expires in ${diff.inMinutes}m';
+    return 'Expires in under a minute';
+  }
+
+  bool get isExpired {
+    final date = expiresDate;
+    return date != null && !date.isAfter(DateTime.now().toUtc());
+  }
+
+  /// Small date label shown under the countdown, e.g. "24 Jan 2027".
+  String get expiryDateLabel {
+    final date = expiresDate;
+    if (date == null) return '';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+
   BotInfo copyWith({
     String? status,
     int? ramUsedMb,
     double? cpuPercent,
     String? uptime,
     String? startupFile,
+    bool? autoRestart,
+    String? expiresAt,
   }) =>
       BotInfo(
         id: id,
@@ -51,11 +100,11 @@ class BotInfo {
         cpuPercent: cpuPercent ?? this.cpuPercent,
         ramUsedMb: ramUsedMb ?? this.ramUsedMb,
         uptime: uptime ?? this.uptime,
-        expiresAt: expiresAt,
+        expiresAt: expiresAt ?? this.expiresAt,
         isDemo: isDemo,
         planId: planId,
         restartSchedule: restartSchedule,
-        autoRestart: autoRestart,
+        autoRestart: autoRestart ?? this.autoRestart,
         startupFile: startupFile ?? this.startupFile,
       );
 

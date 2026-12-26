@@ -225,16 +225,6 @@ class _PaymentWebViewPageState extends State<PaymentWebViewPage> {
           onPressed: () => _finish(PaymentRedirect.cancelled),
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: FilledButton.icon(
-            onPressed: () => _finish(PaymentRedirect.unknown),
-            icon: const Icon(Icons.check_circle_outline),
-            label: const Text('I have paid — check status'),
-          ),
-        ),
-      ),
       body: Stack(
         children: [
           WebViewWidget(controller: _controller),
