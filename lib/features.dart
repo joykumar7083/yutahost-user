@@ -204,7 +204,6 @@ class _PlanActionsCardState extends State<PlanActionsCard> {
   Map<String, dynamic>? _plan;
   final _coupon = TextEditingController();
   String _targetPlan = 'pro';
-  late bool _autoRestart = widget.bot.autoRestart;
   Map<String, dynamic>? _quote;
   bool _busy = false;
 
