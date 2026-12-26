@@ -19,16 +19,21 @@ class BotDetailPremiumScreen extends StatefulWidget {
     super.key,
     required this.session,
     required this.bot,
+    this.initialTab = BotDetailTab.console,
   });
   final Session session;
   final BotInfo bot;
+
+  /// Tab opened first. Create Server opens on Files so the user
+  /// uploads their bot files right away.
+  final BotDetailTab initialTab;
 
   @override
   State<BotDetailPremiumScreen> createState() =>
       _BotDetailPremiumScreenState();
 }
 
-enum _PanelTab { console, files, startup, env, tools, support }
+enum BotDetailTab { console, files, startup, env, tools, support }
 
 class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
   static const _terminalBg = Color(0xFF0B1220);
@@ -36,12 +41,13 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
   static const _terminalText = Color(0xFFE2E8F0);
 
   late BotInfo _bot = widget.bot;
-  _PanelTab _tab = _PanelTab.console;
+  late BotDetailTab _tab = widget.initialTab;
   final List<String> _logLines = [];
   bool _logsLoading = false;
   String? _busyAction;
   Timer? _logTimer;
   Timer? _statsTimer;
+  Timer? _minuteTimer;
   bool _suspendedShown = false;
   bool _renewBusy = false;
   bool _autoBusy = false;
@@ -50,7 +56,16 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
   StreamSubscription<RealtimeEvent>? _eventsSub;
   final ScrollController _logScroll = ScrollController();
 
-  bool get _isSuspended => _bot.status.toLowerCase().contains('suspend');
+  bool get _isSuspended => _bot.isSuspended;
+
+  /// Admin/billing suspension: renew blocked, contact support.
+  bool get _isAdminSuspended => _bot.isAdminSuspended;
+
+  /// Expired-plan auto-suspension: renew allowed in the 2-day
+  /// grace window, then the server is deleted.
+  bool get _isExpiredSuspended => _bot.isExpiredSuspended;
+
+  bool get _isCrashed => _bot.isCrashed;
 
   @override
   void initState() {
@@ -74,12 +89,24 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
       if (status == 'running' && (_live?.ended ?? false)) {
         _restartLive();
       }
-      if (status == 'suspended') _showSuspendedOnce();
+      if (status == 'suspended') {
+        // The event may not carry suspend_reason; re-sync first so
+        // an expired suspension shows the renew banner, not the
+        // admin-suspended dialog.
+        _refreshStats().then((_) {
+          if (mounted && _isAdminSuspended) _showSuspendedOnce();
+        });
+      }
     });
     _statsTimer =
         Timer.periodic(const Duration(seconds: 3), (_) => _refreshStats());
+    // Tick the deletion countdown every minute even if a stats
+    // refresh fails.
+    _minuteTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted && _isExpiredSuspended) setState(() {});
+    });
     _refreshStats();
-    if (_isSuspended) {
+    if (_isAdminSuspended) {
       WidgetsBinding.instance
           .addPostFrameCallback((_) => _showSuspendedOnce());
     }
@@ -89,6 +116,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
   void dispose() {
     _logTimer?.cancel();
     _statsTimer?.cancel();
+    _minuteTimer?.cancel();
     _lineSub?.cancel();
     _eventsSub?.cancel();
     _live?.dispose();
@@ -108,6 +136,10 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
   }
 
   void _showSuspendedOnce() {
+    if (_isExpiredSuspended) {
+      _showExpiredDialog();
+      return;
+    }
     if (_suspendedShown || !mounted) return;
     _suspendedShown = true;
     showSuspendedDialog(
@@ -119,6 +151,20 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
         ),
       ),
     ).then((_) => _suspendedShown = false);
+  }
+
+  void _showExpiredDialog() {
+    if (!mounted) return;
+    showPremiumDialog(
+      context,
+      icon: Icons.timer_off_outlined,
+      color: const Color(0xFFEA580C),
+      title: 'Server expired',
+      message:
+          '"${_bot.name}" expired and is suspended. Renew within '
+          '${_bot.deletionTimeLeft} or the server will be deleted. '
+          'Use the Renew button on the Console tab.',
+    );
   }
 
   void _appendLine(String line) {
@@ -209,13 +255,23 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     } on ServerNotConnected {
       if (mounted) await showServerNotConnected(context);
     } on ApiException catch (e) {
-      if (mounted) {
-        if (isSuspendedError(e.message)) {
-          setState(() => _bot = _bot.copyWith(status: 'suspended'));
-          _showSuspendedOnce();
+      if (!mounted) return;
+      // A failed start can flip the server to crashed (e.g.
+      // missing startup file) or suspended; re-sync so the header
+      // pill and buttons match the backend before explaining.
+      await _refreshStats();
+      if (!mounted) return;
+      if (isSuspendedError(e.message)) {
+        if (_isExpiredSuspended) {
+          _showExpiredDialog();
         } else {
-          showMessage(context, e.message, type: ToastType.error);
+          if (!_isSuspended) {
+            setState(() => _bot = _bot.copyWith(status: 'suspended'));
+          }
+          _showSuspendedOnce();
         }
+      } else {
+        await _showActionError(action, e.message);
       }
     } catch (_) {
       if (mounted) {
@@ -230,23 +286,79 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     }
   }
 
+  /// Backend power-action failures (e.g. the 400 "Startup file
+  /// main.py not found...") get a dialog, not a short toast, so
+  /// the reason is actually readable. Missing-startup errors offer
+  /// a direct jump to the Files tab.
+  Future<void> _showActionError(String action, String message) async {
+    final missingStartup =
+        message.toLowerCase().contains('startup file');
+    if (!missingStartup) {
+      await showPremiumDialog(
+        context,
+        icon: Icons.error_outline_rounded,
+        color: AppColors.red,
+        title: 'Could not $action server',
+        message: message,
+      );
+      return;
+    }
+    final openFiles = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.card,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: AppColors.cardBorder),
+        ),
+        icon: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF7ED),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFFED7AA)),
+          ),
+          child: const Icon(Icons.folder_off_outlined,
+              color: Color(0xFFEA580C), size: 24),
+        ),
+        title: const Text('Startup file missing',
+            textAlign: TextAlign.center),
+        content: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+              color: AppColors.muted, fontSize: 13.5, height: 1.5),
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Close'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            icon: const Icon(Icons.folder_outlined, size: 17),
+            label: const Text('Open Files'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.blue,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (openFiles == true && mounted) {
+      setState(() => _tab = BotDetailTab.files);
+    }
+  }
+
   Future<void> _openTools() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => BotToolsScreen(session: widget.session, bot: _bot),
-      ),
-    );
-    await _refreshStats();
-  }
-
-  Future<void> _openFiles() async {
-    if (_isSuspended) {
-      _showSuspendedOnce();
-      return;
-    }
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => FileManagerScreen(session: widget.session, bot: _bot),
       ),
     );
     await _refreshStats();
@@ -274,10 +386,16 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final color = _isSuspended ? AppColors.red : statusColor(_bot.status);
-    final statusLabel = _bot.status.isEmpty
-        ? 'Unknown'
-        : _bot.status[0].toUpperCase() + _bot.status.substring(1);
+    final color = _isAdminSuspended
+        ? AppColors.red
+        : _isExpiredSuspended
+            ? const Color(0xFFEA580C)
+            : statusColor(_bot.status);
+    final statusLabel = _isExpiredSuspended
+        ? 'Expired'
+        : _bot.status.isEmpty
+            ? 'Unknown'
+            : _bot.status[0].toUpperCase() + _bot.status.substring(1);
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -295,7 +413,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.build_outlined, size: 20),
-            tooltip: 'Backups, schedule, renew',
+            tooltip: 'Server tools',
             onPressed: _openTools,
           ),
         ],
@@ -306,25 +424,61 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
             _panelHeader(color, statusLabel),
             _tabStrip(),
             Expanded(
-              child: RefreshIndicator(
-                color: AppColors.blue,
-                onRefresh: _refreshStats,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
-                  children: [
-                    if (_isSuspended) ...[
-                      _suspendedBanner(),
-                      const SizedBox(height: 14),
-                    ],
-                    _renewCard(),
-                    const SizedBox(height: 14),
-                    _buildActiveTab(),
-                  ],
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.02),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey<BotDetailTab>(_tab),
+                  child: _tabBody(),
                 ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Tab content. The Files tab embeds the file manager directly
+  /// (its list scrolls inside the tab); every other tab is a
+  /// pull-to-refresh list. The renew/expiry card and the expired
+  /// banner live ONLY on the Console tab; the admin-suspended
+  /// banner stays above every tab because everything is locked.
+  Widget _tabBody() {
+    if (_tab == BotDetailTab.files && !_isSuspended) {
+      return FileManagerView(session: widget.session, bot: _bot);
+    }
+    return RefreshIndicator(
+      color: AppColors.blue,
+      onRefresh: _refreshStats,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
+        children: [
+          if (_isAdminSuspended) ...[
+            _suspendedBanner(),
+            const SizedBox(height: 14),
+          ],
+          if (_tab == BotDetailTab.console && _isExpiredSuspended) ...[
+            FadeSlideIn(child: _expiredBanner()),
+            const SizedBox(height: 14),
+          ],
+          if (_tab == BotDetailTab.console && !_isAdminSuspended) ...[
+            FadeSlideIn(delayMs: 40, child: _renewCard()),
+            const SizedBox(height: 14),
+          ],
+          _buildActiveTab(),
+        ],
       ),
     );
   }
@@ -341,30 +495,66 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
           Row(
             children: [
               Icon(
-                _isSuspended
+                _isAdminSuspended
                     ? Icons.lock_outline_rounded
-                    : _bot.isRunning
-                        ? Icons.check_circle_outline_rounded
-                        : Icons.pause_circle_outline_rounded,
+                    : _isExpiredSuspended
+                        ? Icons.timer_off_outlined
+                        : _isCrashed
+                            ? Icons.error_outline_rounded
+                            : _bot.isRunning
+                                ? Icons.check_circle_outline_rounded
+                                : Icons.pause_circle_outline_rounded,
                 color: statusCol,
-                size: 16,
+                size: 17,
               ),
-              const SizedBox(width: 6),
-              Text(
-                statusLabel,
-                style: TextStyle(
-                  color: statusCol,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+              const SizedBox(width: 7),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: statusCol.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle, color: statusCol),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      statusLabel,
+                      style: TextStyle(
+                        color: statusCol,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                '· ${_bot.planName} · ${_bot.expiryCountdown}',
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
-                overflow: TextOverflow.ellipsis,
+              Expanded(
+                child: Text(
+                  _isExpiredSuspended
+                      ? '${_bot.planName} · ${_bot.deletionCountdown}'
+                      : '${_bot.planName} · ${_bot.expiryCountdown}',
+                  style: TextStyle(
+                    color: _isExpiredSuspended
+                        ? const Color(0xFFEA580C)
+                        : AppColors.muted,
+                    fontSize: 12,
+                    fontWeight: _isExpiredSuspended
+                        ? FontWeight.w700
+                        : FontWeight.w400,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const Spacer(),
               if (_live != null && !_isSuspended)
                 LiveBadge(connected: _live!.connected),
             ],
@@ -514,12 +704,12 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
 
   Widget _tabStrip() {
     const items = [
-      (_PanelTab.console, 'Console', Icons.terminal_rounded),
-      (_PanelTab.files, 'Files', Icons.folder_outlined),
-      (_PanelTab.startup, 'Startup', Icons.bolt_outlined),
-      (_PanelTab.env, 'Env', Icons.tune_rounded),
-      (_PanelTab.tools, 'Backups & Tools', Icons.archive_outlined),
-      (_PanelTab.support, 'Support', Icons.support_agent_outlined),
+      (BotDetailTab.console, 'Console', Icons.terminal_rounded),
+      (BotDetailTab.files, 'Files', Icons.folder_outlined),
+      (BotDetailTab.startup, 'Startup', Icons.bolt_outlined),
+      (BotDetailTab.env, 'Env', Icons.tune_rounded),
+      (BotDetailTab.tools, 'Backups & Tools', Icons.archive_outlined),
+      (BotDetailTab.support, 'Support', Icons.support_agent_outlined),
     ];
     return Container(
       height: 46,
@@ -581,12 +771,24 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
   }
 
 
-  /// Per-server renew: expiry countdown with the date small below,
-  /// and a Renew button offering wallet or gateway payment. Reuses
-  /// the same backend renew calls the old Plans "My plan" card used
-  /// (POST /api/plan/renew with bot_id, gateway purpose 'renew').
+  /// Per-server renew card, shown ONLY on the Console tab (and
+  /// never for an admin-suspended server, where renew is blocked;
+  /// an expired-suspended server keeps it for the grace window).
+  /// Expiry countdown with an animated progress bar over an
+  /// assumed 30-day cycle: green >7d, orange 2-7d, red <2d/expired.
   Widget _renewCard() {
-    final expired = _bot.isExpired;
+    final expired = _bot.isExpired || _isExpiredSuspended;
+    final expiry = _bot.expiresDate;
+    final daysLeft = expiry == null
+        ? null
+        : expiry.difference(DateTime.now().toUtc()).inMinutes / (60 * 24);
+    final fraction =
+        daysLeft == null ? 0.0 : (daysLeft / 30).clamp(0.0, 1.0).toDouble();
+    final barColor = (expired || (daysLeft != null && daysLeft < 2))
+        ? AppColors.red
+        : (daysLeft != null && daysLeft <= 7)
+            ? const Color(0xFFEA580C)
+            : AppColors.green;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -595,68 +797,243 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
         border: Border.all(
             color: expired ? const Color(0xFFFECACA) : AppColors.cardBorder),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: (expired ? AppColors.red : AppColors.blue)
-                  .withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(Icons.schedule_outlined,
-                color: expired ? AppColors.red : AppColors.blue, size: 21),
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: (expired ? AppColors.red : AppColors.blue)
+                      .withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.schedule_outlined,
+                    color: expired ? AppColors.red : AppColors.blue,
+                    size: 21),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _isExpiredSuspended
+                          ? 'Expired — renew to restore'
+                          : _bot.expiryCountdown,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                        color: expired ? AppColors.red : AppColors.text,
+                      ),
+                    ),
+                    if (_bot.expiryDateLabel.isNotEmpty)
+                      Text(
+                        '${_bot.planName} plan · ${_bot.expiryDateLabel}',
+                        style: const TextStyle(
+                            color: AppColors.muted, fontSize: 12),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              FilledButton.icon(
+                onPressed: _renewBusy ? null : _renewSheet,
+                icon: _renewBusy
+                    ? const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.autorenew_rounded, size: 17),
+                label: const Text('Renew'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.blue,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  minimumSize: const Size(0, 44),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          if (expiry != null && daysLeft != null) ...[
+            const SizedBox(height: 14),
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: fraction),
+              duration: const Duration(milliseconds: 700),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) => ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: LinearProgressIndicator(
+                  value: value,
+                  minHeight: 6,
+                  color: barColor,
+                  backgroundColor: const Color(0xFFEEF0F3),
+                ),
+              ),
+            ),
+            const SizedBox(height: 7),
+            Row(
               children: [
                 Text(
-                  _bot.expiryCountdown,
+                  expired
+                      ? 'No time left'
+                      : daysLeft >= 1
+                          ? '${daysLeft.floor()} days left'
+                          : 'Less than a day left',
                   style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15,
-                    color: expired ? AppColors.red : AppColors.text,
+                    color: barColor,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                if (_bot.expiryDateLabel.isNotEmpty)
-                  Text(
-                    '${_bot.planName} plan · ${_bot.expiryDateLabel}',
-                    style:
-                        const TextStyle(color: AppColors.muted, fontSize: 12),
-                  ),
+                const Spacer(),
+                const Text(
+                  '30-day cycle',
+                  style: TextStyle(color: AppColors.muted, fontSize: 11.5),
+                ),
               ],
             ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Expired-suspension warning, Console tab only: renew inside
+  /// the grace window or the worker deletes the server.
+  Widget _expiredBanner() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7ED),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFFED7AA)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFED7AA)),
+                ),
+                child: const Icon(
+                  Icons.timer_off_outlined,
+                  color: Color(0xFFEA580C),
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Server expired',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15.5,
+                    color: Color(0xFF7C2D12),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          FilledButton.icon(
-            onPressed: _renewBusy ? null : _renewSheet,
-            icon: _renewBusy
-                ? const SizedBox(
-                    width: 15,
-                    height: 15,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
-                : const Icon(Icons.autorenew_rounded, size: 17),
-            label: const Text('Renew'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.blue,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              minimumSize: const Size(0, 44),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
+          const SizedBox(height: 10),
+          Text(
+            'Renew within ${_bot.deletionTimeLeft} or this server '
+            'will be deleted. Your files are kept until then, and '
+            'renewing restores the server right away.',
+            style: const TextStyle(
+              color: Color(0xFF9A3412),
+              fontSize: 13,
+              height: 1.45,
             ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _renewBusy ? null : _renewSheet,
+                  icon: _renewBusy
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.autorenew_rounded, size: 17),
+                  label: const Text('Renew now'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFEA580C),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    minimumSize: const Size.fromHeight(46),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        TicketsScreen(session: widget.session),
+                  ),
+                ),
+                icon: const Icon(Icons.support_agent_outlined, size: 17),
+                label: const Text('Support'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 46),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
+  /// Display price for this bot's plan (backend sets the real
+  /// charge; this is only shown in the confirm step).
+  int? get _planPrice {
+    for (final plan in HostingPlan.all) {
+      if (plan.id == _bot.planId) return plan.priceBdt;
+    }
+    for (final plan in HostingPlan.all) {
+      if (plan.name.toLowerCase() == _bot.planName.toLowerCase()) {
+        return plan.priceBdt;
+      }
+    }
+    return null;
+  }
+
+  static String _dateLabel(DateTime date) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+
   Future<void> _renewSheet() async {
+    if (_renewBusy) return;
+    if (_isAdminSuspended) {
+      _showSuspendedOnce();
+      return;
+    }
     if (!widget.session.api.hasBackend) {
       await showServerNotConnected(context);
       return;
@@ -666,6 +1043,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     } catch (_) {}
     if (!mounted) return;
     final balance = widget.session.user.balanceBdt;
+    final price = _planPrice;
     final choice = await showModalBottomSheet<String>(
       context: context,
       builder: (_) => SafeArea(
@@ -676,15 +1054,15 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
               title: Text('Renew ${_bot.name}',
                   style: const TextStyle(fontWeight: FontWeight.w900)),
               subtitle: Text(
-                  '${_bot.expiryCountdown} · Wallet balance: '
-                  'BDT ${balance.toStringAsFixed(0)}'),
+                  '${_isExpiredSuspended ? 'Expired · ${_bot.deletionCountdown}' : _bot.expiryCountdown}'
+                  '${price != null ? ' · BDT $price / 30 days' : ''}'
+                  ' · Wallet: BDT ${balance.toStringAsFixed(0)}'),
             ),
             ListTile(
               leading: const Icon(Icons.account_balance_wallet_outlined,
                   color: AppColors.green),
               title: const Text('Renew from wallet balance'),
-              subtitle:
-                  const Text('Instant, no gateway page'),
+              subtitle: const Text('Instant, no gateway page'),
               onTap: () => Navigator.of(context).pop('wallet'),
             ),
             ListTile(
@@ -713,30 +1091,249 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
       await _refreshStats();
       return;
     }
+    await _confirmWalletRenew(balance);
+  }
+
+  /// Confirm step before the wallet is charged: cost, current
+  /// expiry and the new expiry (+30 days from max(now, expiry), so
+  /// an expired server renews from today). The confirm button is
+  /// disabled while the request is in flight, so a double tap
+  /// cannot charge twice.
+  Future<void> _confirmWalletRenew(num balance) async {
+    final price = _planPrice;
+    final now = DateTime.now().toUtc();
+    final expiry = _bot.expiresDate;
+    final base = (expiry != null && expiry.isAfter(now)) ? expiry : now;
+    final newExpiry = base.add(const Duration(days: 30));
+    final insufficient = price != null && balance < price;
+    var busy = false;
     setState(() => _renewBusy = true);
     try {
-      final r = await widget.session.api.postJson('/api/plan/renew', {
-        'coupon_code': '',
-        'bot_id': _bot.id,
-      });
-      try {
-        widget.session.user = await widget.session.api.me();
-      } catch (_) {}
-      await _refreshStats();
-      if (mounted) {
-        showMessage(
-          context,
-          'Renewed until ${r['plan_expires_at']} UTC.',
-          type: ToastType.success,
-        );
-      }
-    } on ApiException catch (e) {
-      if (mounted) showMessage(context, e.message, type: ToastType.error);
-    } catch (_) {
-      if (mounted) {
-        showMessage(context, 'Renew failed. Try again.',
-            type: ToastType.error);
-      }
+      await showModalBottomSheet<void>(
+        context: context,
+        isDismissible: false,
+        enableDrag: false,
+        backgroundColor: AppColors.card,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            Future<void> confirm() async {
+              if (busy) return;
+              setSheetState(() => busy = true);
+              try {
+                final r = await widget.session.api.postJson(
+                    '/api/plan/renew', {
+                  'coupon_code': '',
+                  'bot_id': _bot.id,
+                });
+                try {
+                  widget.session.user = await widget.session.api.me();
+                } catch (_) {}
+                await _refreshStats();
+                if (sheetContext.mounted) {
+                  Navigator.of(sheetContext).pop();
+                }
+                if (mounted) {
+                  showMessage(
+                    context,
+                    'Renewed until ${r['plan_expires_at']} UTC.',
+                    type: ToastType.success,
+                  );
+                }
+              } on ApiException catch (e) {
+                // Definite backend rejection: nothing was charged,
+                // the sheet stays open so the user can read why.
+                if (sheetContext.mounted) {
+                  setSheetState(() => busy = false);
+                }
+                await _refreshStats();
+                if (!mounted) return;
+                if (_isAdminSuspended) {
+                  if (sheetContext.mounted) {
+                    Navigator.of(sheetContext).pop();
+                  }
+                  _showSuspendedOnce();
+                } else {
+                  showMessage(context, e.message,
+                      type: ToastType.error);
+                }
+              } catch (_) {
+                if (sheetContext.mounted) {
+                  setSheetState(() => busy = false);
+                }
+                if (mounted) {
+                  showMessage(
+                    context,
+                    'Renew failed. Check your wallet balance '
+                    'before trying again.',
+                    type: ToastType.error,
+                  );
+                }
+              }
+            }
+
+            Widget row(String label, String value, {bool strong = false}) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(label,
+                          style: const TextStyle(
+                              color: AppColors.muted, fontSize: 13)),
+                    ),
+                    Text(
+                      value,
+                      style: TextStyle(
+                        color: AppColors.text,
+                        fontSize: 13.5,
+                        fontWeight:
+                            strong ? FontWeight.w800 : FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Confirm renewal',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 17,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _bot.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: AppColors.muted, fontSize: 13),
+                    ),
+                    const SizedBox(height: 12),
+                    row('Plan', '${_bot.planName} · 30 days'),
+                    row(
+                      'Cost',
+                      price != null
+                          ? 'BDT $price from wallet'
+                          : '${_bot.planName} plan price from wallet',
+                      strong: true,
+                    ),
+                    row('Wallet balance',
+                        'BDT ${balance.toStringAsFixed(0)}'),
+                    if (price != null)
+                      row('Balance after',
+                          'BDT ${(balance - price).toStringAsFixed(0)}'),
+                    const Divider(height: 22),
+                    row(
+                      'Current expiry',
+                      _bot.expiryDateLabel.isEmpty
+                          ? '—'
+                          : _bot.expiryDateLabel,
+                    ),
+                    row('New expiry', _dateLabel(newExpiry),
+                        strong: true),
+                    if (insufficient) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(10),
+                          border:
+                              Border.all(color: const Color(0xFFFDE68A)),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.info_outline_rounded,
+                                size: 18, color: AppColors.amber),
+                            SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                'Wallet balance is less than the '
+                                'renewal cost. Add funds first, or '
+                                'renew by bKash / Nagad / Card.',
+                                style: TextStyle(
+                                    color: AppColors.text,
+                                    fontSize: 12.5,
+                                    height: 1.4),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: busy
+                                ? null
+                                : () =>
+                                    Navigator.of(sheetContext).pop(),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(50),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(12)),
+                            ),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton.icon(
+                            onPressed: busy ? null : confirm,
+                            icon: busy
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white),
+                                  )
+                                : const Icon(Icons.autorenew_rounded,
+                                    size: 18),
+                            label: Text(
+                                busy ? 'Renewing...' : 'Confirm & pay'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.blue,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              minimumSize: const Size.fromHeight(50),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(12)),
+                              textStyle: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
     } finally {
       if (mounted) setState(() => _renewBusy = false);
     }
@@ -878,7 +1475,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
           const SizedBox(height: 10),
           const Text(
             'Your server was suspended by the administrator or billing system. '
-            'Your files and backups are preserved safely. Renew your plan or contact support to lift the suspension.',
+            'Your files and backups are preserved safely. Contact support to lift the suspension.',
             style: TextStyle(
               color: Color(0xFF7F1D1D),
               fontSize: 12.5,
@@ -886,31 +1483,24 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          TicketsScreen(session: widget.session),
-                    ),
-                  ),
-                  icon: const Icon(Icons.support_agent_outlined, size: 17),
-                  label: const Text('Contact support'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.red,
-                    foregroundColor: Colors.white,
-                  ),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => TicketsScreen(session: widget.session),
                 ),
               ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: _openTools,
-                icon: const Icon(Icons.autorenew_rounded, size: 17),
-                label: const Text('Renew'),
+              icon: const Icon(Icons.support_agent_outlined, size: 17),
+              label: const Text('Contact support'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.red,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(46),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
               ),
-            ],
+            ),
           ),
         ],
       ),
@@ -919,21 +1509,26 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
 
   Widget _buildActiveTab() {
     switch (_tab) {
-      case _PanelTab.console:
+      case BotDetailTab.console:
         return _consoleTab();
-      case _PanelTab.files:
+      case BotDetailTab.files:
+        // Non-suspended: _tabBody embeds FileManagerView directly.
+        // Here the server is suspended, so files stay locked.
         return _actionCard(
           icon: Icons.folder_outlined,
           title: 'File Manager',
-          subtitle:
-              'Browse container files, create new scripts, edit code, upload files, rename, delete, or extract .zip archives.',
-          buttonLabel: _isSuspended ? 'Locked while suspended' : 'Open File Manager',
-          onPressed: _openFiles,
-          disabled: _isSuspended,
+          subtitle: _isExpiredSuspended
+              ? 'Files are locked while the server is expired. '
+                  'Renew on the Console tab to restore access.'
+              : 'Files are locked while this server is suspended. '
+                  'Contact support to lift the suspension.',
+          buttonLabel: 'Locked while suspended',
+          onPressed: _showSuspendedOnce,
+          disabled: true,
         );
-      case _PanelTab.startup:
+      case BotDetailTab.startup:
         return _startupCard();
-      case _PanelTab.env:
+      case BotDetailTab.env:
         return _actionCard(
           icon: Icons.tune_rounded,
           title: 'Environment Variables',
@@ -943,7 +1538,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
           onPressed: _openEnv,
           disabled: _isSuspended,
         );
-      case _PanelTab.tools:
+      case BotDetailTab.tools:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -952,14 +1547,15 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
             _actionCard(
           icon: Icons.archive_outlined,
           title: 'Backups, Schedules & Billing',
-          subtitle:
-              'Create and restore backups, inspect CPU/RAM usage history, schedule auto-restarts, clone, transfer, or renew from wallet.',
+          subtitle: _isAdminSuspended
+                  ? 'Create and restore backups, inspect CPU/RAM usage history, schedule auto-restarts, clone or transfer.'
+                  : 'Create and restore backups, inspect CPU/RAM usage history, schedule auto-restarts, clone, transfer, or renew from wallet.',
               buttonLabel: 'Open Server Tools',
               onPressed: _openTools,
             ),
           ],
         );
-      case _PanelTab.support:
+      case BotDetailTab.support:
         return _actionCard(
           icon: Icons.support_agent_outlined,
           title: 'Support Tickets',
@@ -993,23 +1589,30 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: AppColors.cardBorder),
             ),
-            child: const Column(
+            child: Column(
               children: [
-                Icon(Icons.lock_outline_rounded,
+                const Icon(Icons.lock_outline_rounded,
                     size: 32, color: AppColors.muted),
-                SizedBox(height: 10),
+                const SizedBox(height: 10),
                 Text(
-                  'Console unavailable while suspended',
-                  style: TextStyle(
+                  _isExpiredSuspended
+                      ? 'Console unavailable — server expired'
+                      : 'Console unavailable while suspended',
+                  style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     color: AppColors.text,
                   ),
                 ),
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
                 Text(
-                  'Renew your server or contact support to restore console access.',
+                  _isExpiredSuspended
+                      ? 'Renew within ${_bot.deletionTimeLeft} to '
+                          'restore console access, or the server '
+                          'will be deleted.'
+                      : 'Contact support to restore console access.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+                  style: const TextStyle(
+                      color: AppColors.muted, fontSize: 12.5),
                 ),
               ],
             ),

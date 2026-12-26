@@ -651,7 +651,7 @@ Future<void> showSuspendedDialog(
       content: Text(
         '"$botName" has been suspended by the administrator or billing system. '
         'Console, power controls, and file edits are locked until the suspension is lifted.\n\n'
-        'Your files and backups remain preserved. Renew your plan or contact support to restore access.',
+        'Your files and backups remain preserved. Contact support to restore access.',
         textAlign: TextAlign.center,
         style: const TextStyle(
           color: AppColors.muted,

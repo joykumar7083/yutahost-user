@@ -57,6 +57,9 @@ Color statusColor(String status) {
     case 'running':
       return AppColors.green;
     case 'crashed':
+      // Orange, distinct from suspended red: a crashed server can
+      // be started again, a suspended one cannot.
+      return const Color(0xFFEA580C);
     case 'suspended':
       return AppColors.red;
     case 'pending':

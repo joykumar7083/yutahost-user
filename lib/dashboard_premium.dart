@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'bot_detail_premium.dart';
+import 'create_server.dart';
 import 'features.dart';
 import 'models.dart';
 import 'realtime.dart';
@@ -92,8 +93,17 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
     }
   }
 
-  bool _isSuspended(BotInfo bot) =>
-      bot.status.toLowerCase().contains('suspend');
+  bool _isSuspended(BotInfo bot) => bot.isSuspended;
+
+  Future<void> _createServer() async {
+    await showCreateServerSheet(
+      context,
+      session: widget.session,
+      onGoPlans: () => widget.goTo(2),
+      onCreated: () => _load(silent: true),
+    );
+    _load(silent: true);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -144,6 +154,10 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
           const SizedBox(height: 10),
           Row(
             children: [
+              _quickAction(Icons.add_rounded, 'Create Server',
+                  _createServer,
+                  primary: true),
+              const SizedBox(width: 8),
               _quickAction(Icons.upload_file_outlined, 'Upload Bot', () async {
                 await Navigator.of(context).push(
                   MaterialPageRoute(
@@ -156,11 +170,21 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
               const SizedBox(width: 8),
               _quickAction(
                   Icons.dns_outlined, 'Servers', () => widget.goTo(1)),
-              const SizedBox(width: 8),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
               _quickAction(Icons.account_balance_wallet_outlined, 'Add Funds',
                   () => widget.goTo(3)),
               const SizedBox(width: 8),
               _quickAction(Icons.layers_outlined, 'Plans', () => widget.goTo(2)),
+              const SizedBox(width: 8),
+              _quickAction(Icons.support_agent_outlined, 'Support', () {
+                Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) =>
+                        TicketsScreen(session: widget.session)));
+              }),
             ],
           ),
           const SizedBox(height: 22),
@@ -248,21 +272,38 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
 
   Widget _suspendedBanner(List<BotInfo> suspended) {
     final first = suspended.first;
-    final title = suspended.length == 1
-        ? '${first.name} is suspended'
-        : '${suspended.length} servers are suspended';
+    final expiredOnly =
+        suspended.every((b) => b.isExpiredSuspended);
+    final title = expiredOnly
+        ? (suspended.length == 1
+            ? '${first.name} expired'
+            : '${suspended.length} servers expired')
+        : (suspended.length == 1
+            ? '${first.name} is suspended'
+            : '${suspended.length} servers are suspended');
+    final accent =
+        expiredOnly ? const Color(0xFFEA580C) : AppColors.red;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFEF2F2),
+        color: expiredOnly
+            ? const Color(0xFFFFF7ED)
+            : const Color(0xFFFEF2F2),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFFECACA)),
+        border: Border.all(
+            color: expiredOnly
+                ? const Color(0xFFFED7AA)
+                : const Color(0xFFFECACA)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.lock_outline_rounded,
-              color: AppColors.red, size: 20),
+          Icon(
+              expiredOnly
+                  ? Icons.timer_off_outlined
+                  : Icons.lock_outline_rounded,
+              color: accent,
+              size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -270,33 +311,49 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: Color(0xFF7F1D1D),
+                  style: TextStyle(
+                    color: expiredOnly
+                        ? const Color(0xFF7C2D12)
+                        : const Color(0xFF7F1D1D),
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 2),
-                const Text(
-                  'Console & power controls are locked until unsuspended.',
-                  style: TextStyle(color: Color(0xFF991B1B), fontSize: 12),
+                Text(
+                  expiredOnly
+                      ? 'Renew within ${first.deletionTimeLeft} or '
+                          'the server will be deleted.'
+                      : 'Console & power controls are locked until unsuspended.',
+                  style: TextStyle(
+                      color: expiredOnly
+                          ? const Color(0xFF9A3412)
+                          : const Color(0xFF991B1B),
+                      fontSize: 12),
                 ),
               ],
             ),
           ),
           TextButton(
-            onPressed: () => showSuspendedDialog(
-              context,
-              botName: first.name,
-              onSupport: () => widget.goTo(4),
-            ),
+            onPressed: expiredOnly
+                ? () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => BotDetailPremiumScreen(
+                            session: widget.session, bot: first),
+                      ),
+                    )
+                : () => showSuspendedDialog(
+                      context,
+                      botName: first.name,
+                      onSupport: () => widget.goTo(4),
+                    ),
             style: TextButton.styleFrom(
-              foregroundColor: AppColors.red,
+              foregroundColor: accent,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: const Text('Details'),
+            child: Text(expiredOnly ? 'Renew' : 'Details'),
           ),
         ],
       ),
@@ -432,7 +489,8 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
     );
   }
 
-  Widget _quickAction(IconData icon, String label, VoidCallback go) {
+  Widget _quickAction(IconData icon, String label, VoidCallback go,
+      {bool primary = false}) {
     return Expanded(
       child: Material(
         color: Colors.transparent,
@@ -442,23 +500,26 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
             decoration: BoxDecoration(
-              color: AppColors.card,
+              color: primary ? AppColors.blue : AppColors.card,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.cardBorder),
+              border: Border.all(
+                  color: primary ? AppColors.blue : AppColors.cardBorder),
             ),
             child: Column(
               children: [
-                Icon(icon, color: AppColors.blue, size: 19),
+                Icon(icon,
+                    color: primary ? Colors.white : AppColors.blue,
+                    size: 19),
                 const SizedBox(height: 6),
                 Text(
                   label,
                   textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.text,
+                    color: primary ? Colors.white : AppColors.text,
                   ),
                 ),
               ],
@@ -527,19 +588,34 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Buy a plan with your wallet balance or upload a bot to start.',
+              'Create an empty server and upload your files, or '
+              'upload a bot file directly.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted, fontSize: 13),
             ),
             const SizedBox(height: 14),
             GradientButton(
-              label: 'Upload Bot',
-              icon: Icons.upload_file_outlined,
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      UploadBotPremiumScreen(session: widget.session),
-                ),
+              label: 'Create Server',
+              icon: Icons.add_rounded,
+              onPressed: _createServer,
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        UploadBotPremiumScreen(session: widget.session),
+                  ),
+                );
+                _load(silent: true);
+              },
+              icon: const Icon(Icons.upload_file_outlined, size: 17),
+              label: const Text('Upload Bot'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(46),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
               ),
             ),
           ],

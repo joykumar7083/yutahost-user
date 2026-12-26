@@ -102,8 +102,13 @@ class ApiClient {
       body = null;
     }
     if (res.statusCode >= 200 && res.statusCode < 300) return body;
-    final msg = (body is Map && body['message'] != null)
-        ? '${body['message']}'
+    // Backend errors arrive as {"message": ...} on most routes and
+    // FastAPI-style {"detail": ...} on others; surface either so
+    // messages like the missing-startup-file 400 are never hidden
+    // behind a generic "Server error".
+    final raw = body is Map ? (body['message'] ?? body['detail']) : null;
+    final msg = (raw is String && raw.isNotEmpty)
+        ? raw
         : 'Server error (${res.statusCode}). Try again.';
     throw ApiException(msg, res.statusCode);
   }
@@ -353,6 +358,17 @@ class ApiClient {
     } catch (_) {
       throw const ApiException('Upload failed. Cannot reach server.');
     }
+  }
+
+  /// Create an empty server (Pterodactyl style): name only, runs on
+  /// the account's active plan, starts stopped with startup
+  /// main.py. The user then uploads files in the Files tab.
+  /// Throws [ApiException] 402 when there is no active plan.
+  Future<BotInfo> createEmptyBot(String name) async {
+    final body = await postJson('/api/bots/create-empty', {'name': name});
+    final bot = body['bot'];
+    return BotInfo.fromJson(
+        bot is Map<String, dynamic> ? bot : body);
   }
 
   Future<void> botAction(String botId, String action) async {

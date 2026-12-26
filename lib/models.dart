@@ -14,6 +14,8 @@ class BotInfo {
     this.restartSchedule,
     this.autoRestart = true,
     this.startupFile = 'main.py',
+    this.suspendReason,
+    this.deleteAt,
   });
 
   final String id;
@@ -33,13 +35,34 @@ class BotInfo {
   final bool autoRestart;
   final String startupFile;
 
-  bool get isRunning => status == 'running';
+  /// 'admin' | 'expired' | null. Admin-suspended servers cannot be
+  /// renewed; expired-suspended servers can be renewed inside the
+  /// 2-day grace window, after which the worker deletes them.
+  final String? suspendReason;
 
-  /// Parsed expiry. Backend sends UTC timestamps like
-  /// "2027-01-24 11:43:34" (no timezone marker), so naive values
-  /// are treated as UTC.
-  DateTime? get expiresDate {
-    final raw = expiresAt.trim();
+  /// When an expired-suspended server will be deleted
+  /// (expiry + 2 days), backend timestamp string.
+  final String? deleteAt;
+
+  bool get isRunning => status == 'running';
+  bool get isSuspended => status.toLowerCase().contains('suspend');
+  bool get isCrashed => status.toLowerCase() == 'crashed';
+
+  /// Suspended by admin/billing: renew is blocked, contact support.
+  /// A missing reason is treated as admin (safe default: no renew
+  /// button for a suspension we do not understand).
+  bool get isAdminSuspended =>
+      isSuspended && suspendReason?.toLowerCase() != 'expired';
+
+  /// Auto-suspended because the plan expired: renew is allowed
+  /// until [deleteAt], then the server is deleted.
+  bool get isExpiredSuspended =>
+      isSuspended && suspendReason?.toLowerCase() == 'expired';
+
+  /// Backend sends UTC timestamps like "2027-01-24 11:43:34"
+  /// (no timezone marker), so naive values are treated as UTC.
+  static DateTime? parseBackendUtc(String? value) {
+    final raw = (value ?? '').trim();
     if (raw.isEmpty || raw == '-' || raw.toLowerCase() == 'demo') {
       return null;
     }
@@ -48,6 +71,31 @@ class BotInfo {
     if (parsed.isUtc) return parsed;
     return DateTime.utc(parsed.year, parsed.month, parsed.day,
         parsed.hour, parsed.minute, parsed.second);
+  }
+
+  /// Parsed expiry.
+  DateTime? get expiresDate => parseBackendUtc(expiresAt);
+
+  /// Parsed deletion time for an expired-suspended server.
+  DateTime? get deleteDate => parseBackendUtc(deleteAt);
+
+  /// Time left before deletion, e.g. "1d 5h" / "5h 12m" / "12m".
+  /// Empty when there is no deletion time.
+  String get deletionTimeLeft {
+    final date = deleteDate;
+    if (date == null) return '';
+    final diff = date.difference(DateTime.now().toUtc());
+    if (diff.inSeconds <= 0) return 'under a minute';
+    if (diff.inDays >= 1) return '${diff.inDays}d ${diff.inHours % 24}h';
+    if (diff.inHours >= 1) return '${diff.inHours}h ${diff.inMinutes % 60}m';
+    if (diff.inMinutes >= 1) return '${diff.inMinutes}m';
+    return 'under a minute';
+  }
+
+  /// "Deletes in 1d 5h" / "Deletes in 5h 12m" for list rows.
+  String get deletionCountdown {
+    final left = deletionTimeLeft;
+    return left.isEmpty ? '' : 'Deletes in $left';
   }
 
   /// Nice countdown: "Expires in 29 days" / "Expires in 5h 12m" /
@@ -90,6 +138,8 @@ class BotInfo {
     String? startupFile,
     bool? autoRestart,
     String? expiresAt,
+    String? suspendReason,
+    String? deleteAt,
   }) =>
       BotInfo(
         id: id,
@@ -106,6 +156,8 @@ class BotInfo {
         restartSchedule: restartSchedule,
         autoRestart: autoRestart ?? this.autoRestart,
         startupFile: startupFile ?? this.startupFile,
+        suspendReason: suspendReason ?? this.suspendReason,
+        deleteAt: deleteAt ?? this.deleteAt,
       );
 
   factory BotInfo.fromJson(Map<String, dynamic> j) => BotInfo(
@@ -122,6 +174,8 @@ class BotInfo {
         restartSchedule: j['restart_schedule'] as String?,
         autoRestart: j['auto_restart'] != false,
         startupFile: '${j['startup_file'] ?? 'main.py'}',
+        suspendReason: j['suspend_reason'] as String?,
+        deleteAt: j['delete_at'] as String?,
       );
 
   static const List<BotInfo> demoBots = [
@@ -282,6 +336,27 @@ class UserInfo {
   final String? referralCode;
   final String? pendingPlanId;
   final bool telegramLinked;
+
+  /// Parsed plan expiry (naive backend timestamps are UTC, same
+  /// convention as [BotInfo.expiresDate]).
+  DateTime? get planExpiryDate {
+    final raw = (planExpiresAt ?? '').trim();
+    if (raw.isEmpty || raw == '-') return null;
+    final parsed = DateTime.tryParse(raw.replaceFirst(' ', 'T'));
+    if (parsed == null) return null;
+    if (parsed.isUtc) return parsed;
+    return DateTime.utc(parsed.year, parsed.month, parsed.day,
+        parsed.hour, parsed.minute, parsed.second);
+  }
+
+  /// True when the account has a plan that has not expired yet.
+  /// Used by Create Server: a new empty server runs on this plan.
+  bool get hasActivePlan {
+    final id = (planId ?? '').trim().toLowerCase();
+    if (id.isEmpty || id == 'none') return false;
+    final expiry = planExpiryDate;
+    return expiry == null || expiry.isAfter(DateTime.now().toUtc());
+  }
 
   UserInfo copyWith({num? balanceBdt, String? planName}) => UserInfo(
         name: name,

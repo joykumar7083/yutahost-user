@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'bot_detail_premium.dart';
+import 'create_server.dart';
 import 'features.dart';
 import 'models.dart';
 import 'realtime.dart';
@@ -16,8 +17,13 @@ import 'upload_premium.dart';
 /// Long-press (or the select icon) enters bulk mode; a floating action
 /// bar then starts, stops, restarts, renews or deletes the selection.
 class BotsPremiumScreen extends StatefulWidget {
-  const BotsPremiumScreen({super.key, required this.session});
+  const BotsPremiumScreen(
+      {super.key, required this.session, required this.goTo});
   final Session session;
+
+  /// Switches the home shell tab (Plans = 2, for Create Server
+  /// when there is no active plan).
+  final void Function(int tab) goTo;
 
   @override
   State<BotsPremiumScreen> createState() => _BotsPremiumScreenState();
@@ -229,7 +235,26 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
 
   Future<void> _bulk(String action) async {
     if (_selected.isEmpty || _busyBulk) return;
-    final count = _selected.length;
+    var ids = _selected.toList();
+    var blocked = 0;
+    if (action == 'renew') {
+      blocked = _bots
+          .where((b) => _selected.contains(b.id) && b.isAdminSuspended)
+          .length;
+      ids = _bots
+          .where((b) => _selected.contains(b.id) && !b.isAdminSuspended)
+          .map((b) => b.id)
+          .toList();
+      if (ids.isEmpty) {
+        showMessage(
+          context,
+          'Suspended servers cannot be renewed. Contact support.',
+          type: ToastType.error,
+        );
+        return;
+      }
+    }
+    final count = ids.length;
     if (action == 'delete' || action == 'renew') {
       final ok = await _confirm(
         action == 'delete'
@@ -237,7 +262,8 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
             : 'Renew $count bot${count == 1 ? '' : 's'}?',
         action == 'delete'
             ? 'Selected bots will be deleted permanently. This cannot be undone.'
-            : 'Each selected bot renews from your wallet at its plan price.',
+            : 'Each selected bot renews from your wallet at its plan price.'
+                '${blocked > 0 ? ' $blocked suspended server(s) will be skipped.' : ''}',
         action == 'delete' ? 'Delete' : 'Renew',
         danger: action == 'delete',
       );
@@ -247,7 +273,7 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
     try {
       final r = await widget.session.api.postJson('/api/bots/bulk', {
         'action': action,
-        'bot_ids': _selected.toList(),
+        'bot_ids': ids,
       });
       final results = (r['results'] as List?) ?? const [];
       final okCount = results.where((x) => x['ok'] == true).length;
@@ -271,8 +297,18 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
     }
   }
 
+  Future<void> _createServer() async {
+    await showCreateServerSheet(
+      context,
+      session: widget.session,
+      onGoPlans: () => widget.goTo(2),
+      onCreated: () => _load(silent: true),
+    );
+    _load(silent: true);
+  }
+
   Future<void> _openBot(BotInfo bot) async {
-    if (bot.status == 'suspended') {
+    if (bot.isAdminSuspended) {
       await showSuspendedDialog(
         context,
         botName: bot.name,
@@ -304,6 +340,52 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
               FadeSlideIn(child: _header()),
               const SizedBox(height: 14),
               FadeSlideIn(delayMs: 40, child: _summary(running)),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _createServer,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Create Server'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.blue,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                        textStyle: const TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => UploadBotPremiumScreen(
+                                session: widget.session),
+                          ),
+                        );
+                        _load(silent: true);
+                      },
+                      icon:
+                          const Icon(Icons.upload_file_outlined, size: 18),
+                      label: const Text('Upload Bot'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                        textStyle: const TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 18),
               _body(),
             ],
@@ -455,7 +537,8 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
                     color: AppColors.text)),
             SizedBox(height: 4),
             Text(
-              'Tap Upload Bot to add your .py or .zip file.',
+              'Tap Create Server for an empty server, or Upload Bot '
+              'to add your .py or .zip file directly.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted, height: 1.45),
             ),

@@ -1696,7 +1696,48 @@ class _BotToolsScreenState extends State<BotToolsScreen> {
                           },
                   ),
                   const Divider(height: 28),
-                  _sectionTitle('Renew / upgrade this bot'),
+                  if (bot.isAdminSuspended)
+                    const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.lock_outline_rounded,
+                            color: AppColors.red, size: 19),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'This server is suspended. Renew and '
+                            'upgrade are unavailable — contact '
+                            'support to lift the suspension.',
+                            style: TextStyle(
+                                color: AppColors.muted, height: 1.45),
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    if (bot.isExpiredSuspended) ...[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.timer_off_outlined,
+                              color: Color(0xFFEA580C), size: 19),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Server expired. Renew within '
+                              '${bot.deletionTimeLeft} or it will '
+                              'be deleted.',
+                              style: const TextStyle(
+                                  color: Color(0xFF9A3412),
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.45),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    _sectionTitle('Renew / upgrade this bot'),
                   TextField(
                     controller: _coupon,
                     textCapitalization: TextCapitalization.characters,
@@ -1712,7 +1753,26 @@ class _BotToolsScreenState extends State<BotToolsScreen> {
                         child: OutlinedButton.icon(
                           onPressed: _busy
                               ? null
-                              : () => _run(() async {
+                              : () async {
+                                  final matches = HostingPlan.all
+                                      .where((pl) => pl.id == bot.planId);
+                                  final price = matches.isEmpty
+                                      ? null
+                                      : matches.first.priceBdt;
+                                  final ok = await confirmAction(
+                                    context,
+                                    'Renew ${bot.name}?',
+                                    price == null
+                                        ? 'Your wallet will be charged '
+                                            'the ${bot.planName} plan '
+                                            'price for 30 more days.'
+                                        : 'BDT $price will be charged '
+                                            'from your wallet for 30 '
+                                            'more days.',
+                                    'Confirm renew',
+                                  );
+                                  if (!ok || !mounted) return;
+                                  await _run(() async {
                                     final r = await widget.session.api
                                         .postJson('/api/plan/renew', {
                                       'coupon_code': _coupon.text.trim(),
@@ -1722,7 +1782,8 @@ class _BotToolsScreenState extends State<BotToolsScreen> {
                                       showMessage(context,
                                           'Renewed until ${r['plan_expires_at']} UTC.');
                                     }
-                                  }),
+                                  });
+                                },
                           icon: const Icon(Icons.autorenew, size: 18),
                           label: const Text('Renew (wallet)'),
                         ),
@@ -1850,6 +1911,7 @@ class _BotToolsScreenState extends State<BotToolsScreen> {
                       ),
                     ],
                   ),
+                  ],
                 ],
               ),
             ),
@@ -2047,17 +2109,41 @@ class LogTools extends StatelessWidget {
 }
 
 // ----------------------------------------------------------- file manager
-class FileManagerScreen extends StatefulWidget {
+/// Full-screen file manager (Bot Tools entry). The actual manager
+/// is [FileManagerView], which the bot detail Files tab embeds
+/// directly so there is no intermediate "Open File Manager" card.
+class FileManagerScreen extends StatelessWidget {
   const FileManagerScreen(
       {super.key, required this.session, required this.bot});
   final Session session;
   final BotInfo bot;
 
   @override
-  State<FileManagerScreen> createState() => _FileManagerScreenState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('Files · ${bot.name}')),
+      body: PageBackground(
+        child: FileManagerView(session: session, bot: bot),
+      ),
+    );
+  }
 }
 
-class _FileManagerScreenState extends State<FileManagerScreen> {
+/// Embeddable file manager: toolbar (new file/folder, upload,
+/// bulk select, refresh), search, folder navigation and the file
+/// list. Needs a bounded height from its parent (the list is an
+/// [Expanded] [ListView] that scrolls inside the tab/screen).
+class FileManagerView extends StatefulWidget {
+  const FileManagerView(
+      {super.key, required this.session, required this.bot});
+  final Session session;
+  final BotInfo bot;
+
+  @override
+  State<FileManagerView> createState() => _FileManagerViewState();
+}
+
+class _FileManagerViewState extends State<FileManagerView> {
   String _path = '';
   List<dynamic> _entries = const [];
   bool _loading = true;
@@ -2120,7 +2206,8 @@ class _FileManagerScreenState extends State<FileManagerScreen> {
             ListTile(
               title: Text(path,
                   style: const TextStyle(fontWeight: FontWeight.w900)),
-              subtitle: Text(isDir ? 'Folder' : '${e['size']} bytes'),
+              subtitle:
+                  Text(isDir ? 'Folder' : _sizeLabel(e['size'])),
             ),
             if (!isDir)
               ListTile(
@@ -2243,101 +2330,242 @@ class _FileManagerScreenState extends State<FileManagerScreen> {
     }
   }
 
+  Future<void> _newFile() async {
+    final name =
+        await textDialog(context, 'New file', 'File name (e.g. main.py)');
+    if (name == null || name.trim().isEmpty) return;
+    final rel = _path.isEmpty ? name.trim() : '$_path/${name.trim()}';
+    try {
+      await widget.session.api.postJson(
+          '/api/bots/${widget.bot.id}/files/create',
+          {'path': rel, 'content': ''});
+      await _load();
+      if (mounted) await _editFile(rel);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+  }
+
+  Future<void> _newFolder() async {
+    final name = await textDialog(context, 'New folder', 'Folder name');
+    if (name == null || name.isEmpty) return;
+    try {
+      await widget.session.api.postJson(
+          '/api/bots/${widget.bot.id}/files/folder',
+          {'path': _path.isEmpty ? name : '$_path/$name'});
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+  }
+
+  Future<void> _uploadFiles() async {
+    final picked = await FilePicker.pickFiles();
+    final files = picked
+        .where((f) => f.path != null)
+        .map((f) => (path: f.path!, name: f.name))
+        .toList();
+    if (files.isEmpty) return;
+    try {
+      final r = await widget.session.api.uploadFiles(
+        '/api/bots/${widget.bot.id}/files/upload',
+        files: files,
+        fields: {'path': _path},
+      );
+      await _load();
+      if (mounted) {
+        showMessage(
+            context,
+            'Uploaded ${(r['saved'] as List).length} file(s). '
+            'Restart the bot to apply changes.',
+            type: ToastType.success);
+      }
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message, type: ToastType.error);
+    }
+  }
+
+  /// Icon + colour per file type so rows scan quickly.
+  ({IconData icon, Color color}) _fileStyle(String name, bool isDir) {
+    if (isDir) {
+      return (icon: Icons.folder_rounded, color: const Color(0xFFD97706));
+    }
+    final n = name.toLowerCase();
+    if (n == 'requirements.txt') {
+      return (icon: Icons.list_alt_outlined, color: AppColors.blue);
+    }
+    if (n.endsWith('.py')) {
+      return (icon: Icons.code_rounded, color: AppColors.blue);
+    }
+    if (n.endsWith('.zip') || n.endsWith('.tar') || n.endsWith('.gz')) {
+      return (
+        icon: Icons.folder_zip_outlined,
+        color: const Color(0xFF7C3AED)
+      );
+    }
+    if (n.endsWith('.json')) {
+      return (icon: Icons.data_object_outlined, color: AppColors.green);
+    }
+    if (n.endsWith('.txt') || n.endsWith('.md') || n.endsWith('.log')) {
+      return (icon: Icons.article_outlined, color: const Color(0xFF475569));
+    }
+    if (n.endsWith('.js') || n.endsWith('.ts')) {
+      return (icon: Icons.javascript_outlined, color: AppColors.amber);
+    }
+    if (n.endsWith('.html') || n.endsWith('.css')) {
+      return (icon: Icons.html_outlined, color: const Color(0xFFEA580C));
+    }
+    if (n.endsWith('.png') ||
+        n.endsWith('.jpg') ||
+        n.endsWith('.jpeg') ||
+        n.endsWith('.gif') ||
+        n.endsWith('.webp')) {
+      return (icon: Icons.image_outlined, color: const Color(0xFFDB2777));
+    }
+    if (n.endsWith('.mp3') || n.endsWith('.wav') || n.endsWith('.ogg')) {
+      return (icon: Icons.audiotrack_outlined, color: AppColors.cyan);
+    }
+    if (n.endsWith('.mp4') || n.endsWith('.mkv') || n.endsWith('.webm')) {
+      return (icon: Icons.movie_outlined, color: AppColors.cyan);
+    }
+    if (n.endsWith('.db') || n.endsWith('.sqlite') || n.endsWith('.sqlite3')) {
+      return (icon: Icons.storage_outlined, color: const Color(0xFF475569));
+    }
+    if (n == '.env' ||
+        n.endsWith('.env') ||
+        n.endsWith('.ini') ||
+        n.endsWith('.cfg') ||
+        n.endsWith('.toml') ||
+        n.endsWith('.yaml') ||
+        n.endsWith('.yml')) {
+      return (icon: Icons.tune_rounded, color: const Color(0xFF475569));
+    }
+    if (n.endsWith('.sh')) {
+      return (icon: Icons.terminal_rounded, color: const Color(0xFF0F172A));
+    }
+    return (icon: Icons.description_outlined, color: AppColors.muted);
+  }
+
+  String _sizeLabel(dynamic size) {
+    final bytes = size is num ? size.toDouble() : double.tryParse('$size');
+    if (bytes == null) return '';
+    if (bytes < 1024) return '${bytes.toStringAsFixed(0)} B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  String _modifiedLabel(dynamic modified) {
+    if (modified == null) return '';
+    final raw = '$modified'.trim();
+    if (raw.isEmpty) return '';
+    final parsed = BotInfo.parseBackendUtc(raw);
+    if (parsed == null) return raw;
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    final hh = parsed.hour.toString().padLeft(2, '0');
+    final mm = parsed.minute.toString().padLeft(2, '0');
+    return '${parsed.day} ${months[parsed.month - 1]} ${parsed.year}, '
+        '$hh:$mm UTC';
+  }
+
+  Widget _toolbarButton(IconData icon, String label, VoidCallback onTap) {
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 16),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.text,
+        backgroundColor: AppColors.card,
+        side: const BorderSide(color: AppColors.cardBorder),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+        minimumSize: const Size(0, 38),
+        textStyle:
+            const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_path.isEmpty ? 'Files' : _path),
-        actions: [
-          IconButton(
-            icon: Icon(_selectMode
-                ? Icons.check_box_outlined
-                : Icons.check_box_outline_blank),
-            tooltip: 'Bulk select',
-            onPressed: () => setState(() {
-              _selectMode = !_selectMode;
-              _selected.clear();
-            }),
-          ),
-          IconButton(
-            icon: const Icon(Icons.note_add_outlined),
-            tooltip: 'New file',
-            onPressed: () async {
-              final name = await textDialog(
-                  context, 'New file', 'File name (e.g. main.py)');
-              if (name == null || name.trim().isEmpty) return;
-              final rel =
-                  _path.isEmpty ? name.trim() : '$_path/${name.trim()}';
-              try {
-                await widget.session.api.postJson(
-                    '/api/bots/${widget.bot.id}/files/create',
-                    {'path': rel, 'content': ''});
-                await _load();
-                if (mounted) await _editFile(rel);
-              } on ApiException catch (e) {
-                if (mounted) showMessage(context, e.message);
-              }
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.create_new_folder_outlined),
-            tooltip: 'New folder',
-            onPressed: () async {
-              final name =
-                  await textDialog(context, 'New folder', 'Folder name');
-              if (name == null || name.isEmpty) return;
-              try {
-                await widget.session.api.postJson(
-                    '/api/bots/${widget.bot.id}/files/folder',
-                    {'path': _path.isEmpty ? name : '$_path/$name'});
-                await _load();
-              } on ApiException catch (e) {
-                if (mounted) showMessage(context, e.message);
-              }
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.upload_file_outlined),
-            tooltip: 'Upload files',
-            onPressed: () async {
-              final picked =
-                  await FilePicker.pickFiles();
-              final files = picked
-                  .where((f) => f.path != null)
-                  .map((f) => (path: f.path!, name: f.name))
-                  .toList();
-              if (files.isEmpty) return;
-              try {
-                final r = await widget.session.api.uploadFiles(
-                  '/api/bots/${widget.bot.id}/files/upload',
-                  files: files,
-                  fields: {'path': _path},
-                );
-                await _load();
-                if (mounted) {
-                  showMessage(context,
-                      'Uploaded ${(r['saved'] as List).length} file(s). '
-                      'Restart the bot to apply changes.');
-                }
-              } on ApiException catch (e) {
-                if (mounted) showMessage(context, e.message);
-              }
-            },
-          ),
-        ],
-      ),
-      body: PageBackground(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 6),
-              child: TextField(
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.folder_open_outlined,
+                      size: 17, color: AppColors.muted),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _path.isEmpty ? '/ (server root)' : '/$_path',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12.5,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.refresh_rounded, size: 19),
+                    tooltip: 'Refresh files',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _loading ? null : () => _load(),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                        _selectMode
+                            ? Icons.check_box_outlined
+                            : Icons.check_box_outline_blank,
+                        size: 19),
+                    tooltip: 'Bulk select',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() {
+                      _selectMode = !_selectMode;
+                      _selected.clear();
+                    }),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: _toolbarButton(
+                        Icons.note_add_outlined, 'New file', _newFile),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _toolbarButton(Icons.create_new_folder_outlined,
+                        'New folder', _newFolder),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _toolbarButton(
+                        Icons.upload_file_outlined, 'Upload', _uploadFiles),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
                 controller: _search,
                 decoration: InputDecoration(
                   hintText: 'Search files...',
-                  prefixIcon: const Icon(Icons.search),
+                  prefixIcon: const Icon(Icons.search, size: 19),
+                  isDense: true,
                   suffixIcon: IconButton(
-                    icon: const Icon(Icons.clear),
+                    icon: const Icon(Icons.clear, size: 18),
                     onPressed: () {
                       _search.clear();
                       _load();
@@ -2346,154 +2574,238 @@ class _FileManagerScreenState extends State<FileManagerScreen> {
                 ),
                 onSubmitted: (q) => _load(query: q.trim()),
               ),
-            ),
-            if (_path.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.arrow_upward,
-                    color: AppColors.cyan),
-                title: const Text('.. (up one folder)'),
-                onTap: () => _load(path: _parent),
-              ),
-            Expanded(
-              child: _loading
-                  ? const Center(
-                      child:
-                          CircularProgressIndicator(color: AppColors.cyan))
-                  : _entries.isEmpty
-                      ? const Center(
-                          child: Text('No files here.',
-                              style: TextStyle(color: AppColors.muted)))
-                      : ListView(
-                          padding:
-                              const EdgeInsets.fromLTRB(18, 6, 18, 20),
-                          children: [
-                            for (final raw in _entries)
-                              Builder(builder: (context) {
-                                final e = raw as Map<String, dynamic>;
-                                final path = '${e['path']}';
-                                final isDir = e['is_dir'] == true;
-                                return GlassCard(
-                                  child: ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    leading: _selectMode
-                                        ? Checkbox(
-                                            value: _selected.contains(path),
-                                            onChanged: (v) => setState(() {
-                                              if (v == true) {
-                                                _selected.add(path);
-                                              } else {
-                                                _selected.remove(path);
-                                              }
-                                            }),
-                                          )
-                                        : Icon(
-                                            isDir
-                                                ? Icons.folder_outlined
-                                                : Icons
-                                                    .description_outlined,
-                                            color: AppColors.cyan),
-                                    title: Text(
-                                        _search.text.isEmpty
-                                            ? '${e['name']}'
-                                            : path,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w700)),
-                                    subtitle: Text(
-                                        isDir
-                                            ? 'Folder'
-                                            : '${e['size']} bytes - ${e['modified']} UTC',
-                                        style: const TextStyle(
-                                            color: AppColors.muted,
-                                            fontSize: 12)),
-                                    trailing: _selectMode
-                                        ? null
-                                        : IconButton(
-                                            icon: const Icon(Icons.more_vert),
-                                            onPressed: () =>
-                                                _entryActions(e),
+            ],
+          ),
+        ),
+        if (_path.isNotEmpty)
+          ListTile(
+            dense: true,
+            leading:
+                const Icon(Icons.arrow_upward, color: AppColors.cyan, size: 19),
+            title: const Text('.. (up one folder)'),
+            onTap: () => _load(path: _parent),
+          ),
+        Expanded(
+          child: _loading
+              ? const Center(
+                  child: CircularProgressIndicator(color: AppColors.blue))
+              : _entries.isEmpty
+                  ? _emptyState()
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+                      children: [
+                        for (final raw in _entries)
+                          Builder(builder: (context) {
+                            final e = raw as Map<String, dynamic>;
+                            final path = '${e['path']}';
+                            final isDir = e['is_dir'] == true;
+                            final style = _fileStyle('${e['name']}', isDir);
+                            final size = _sizeLabel(e['size']);
+                            final modified = _modifiedLabel(e['modified']);
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: GlassCard(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 4),
+                                child: ListTile(
+                                  contentPadding:
+                                      const EdgeInsets.symmetric(
+                                          horizontal: 8),
+                                  leading: _selectMode
+                                      ? Checkbox(
+                                          value: _selected.contains(path),
+                                          onChanged: (v) => setState(() {
+                                            if (v == true) {
+                                              _selected.add(path);
+                                            } else {
+                                              _selected.remove(path);
+                                            }
+                                          }),
+                                        )
+                                      : Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            color: style.color
+                                                .withValues(alpha: 0.1),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
                                           ),
-                                    onTap: () {
-                                      if (_selectMode) {
-                                        setState(() {
-                                          _selected.contains(path)
-                                              ? _selected.remove(path)
-                                              : _selected.add(path);
-                                        });
-                                      } else if (isDir) {
-                                        _load(path: path);
-                                      } else {
-                                        _entryActions(e);
-                                      }
-                                    },
-                                    onLongPress: () => setState(() {
-                                      _selectMode = true;
-                                      _selected.add(path);
-                                    }),
-                                  ),
-                                );
-                              }),
-                          ],
-                        ),
-            ),
-            if (_selectMode && _selected.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 6, 18, 18),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          try {
-                            final bytes = await widget.session.api
-                                .downloadBytes(
-                              '/api/bots/${widget.bot.id}/files/bulk-download',
-                              postData: {'paths': _selected.toList()},
+                                          child: Icon(style.icon,
+                                              color: style.color, size: 20),
+                                        ),
+                                  title: Text(
+                                      _search.text.isEmpty
+                                          ? '${e['name']}'
+                                          : path,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14)),
+                                  subtitle: Text(
+                                      isDir
+                                          ? 'Folder'
+                                          : [
+                                              if (size.isNotEmpty) size,
+                                              if (modified.isNotEmpty)
+                                                modified,
+                                            ].join(' · '),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          color: AppColors.muted,
+                                          fontSize: 12)),
+                                  trailing: _selectMode
+                                      ? null
+                                      : IconButton(
+                                          icon: const Icon(Icons.more_vert),
+                                          onPressed: () =>
+                                              _entryActions(e),
+                                        ),
+                                  onTap: () {
+                                    if (_selectMode) {
+                                      setState(() {
+                                        _selected.contains(path)
+                                            ? _selected.remove(path)
+                                            : _selected.add(path);
+                                      });
+                                    } else if (isDir) {
+                                      _load(path: path);
+                                    } else {
+                                      _entryActions(e);
+                                    }
+                                  },
+                                  onLongPress: () => setState(() {
+                                    _selectMode = true;
+                                    _selected.add(path);
+                                  }),
+                                ),
+                              ),
                             );
-                            if (mounted) {
-                              await saveBytesToFile(context, bytes,
-                                  '${widget.bot.name}-files.zip');
-                            }
-                          } on ApiException catch (e) {
-                            if (mounted) showMessage(context, e.message);
-                          }
-                        },
-                        icon: const Icon(Icons.download_outlined, size: 18),
-                        label: Text('Download (${_selected.length})'),
-                      ),
+                          }),
+                      ],
                     ),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          final ok = await confirmAction(
-                              context,
-                              'Delete ${_selected.length} item(s)?',
-                              'Selected files/folders will be deleted.',
-                              'Delete');
-                          if (!ok) return;
-                          try {
-                            await widget.session.api.postJson(
-                                '/api/bots/${widget.bot.id}/files/bulk-delete',
-                                {'paths': _selected.toList()});
-                            await _load();
-                          } on ApiException catch (e) {
-                            if (mounted) showMessage(context, e.message);
-                          }
-                        },
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                        label: Text('Delete (${_selected.length})'),
-                        style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.red),
-                      ),
-                    ),
-                  ],
+        ),
+        if (_selectMode && _selected.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      try {
+                        final bytes =
+                            await widget.session.api.downloadBytes(
+                          '/api/bots/${widget.bot.id}/files/bulk-download',
+                          postData: {'paths': _selected.toList()},
+                        );
+                        if (mounted) {
+                          await saveBytesToFile(
+                              context, bytes, '${widget.bot.name}-files.zip');
+                        }
+                      } on ApiException catch (e) {
+                        if (mounted) showMessage(context, e.message);
+                      }
+                    },
+                    icon: const Icon(Icons.download_outlined, size: 18),
+                    label: Text('Download (${_selected.length})'),
+                  ),
                 ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final ok = await confirmAction(
+                          context,
+                          'Delete ${_selected.length} item(s)?',
+                          'Selected files/folders will be deleted.',
+                          'Delete');
+                      if (!ok) return;
+                      try {
+                        await widget.session.api.postJson(
+                            '/api/bots/${widget.bot.id}/files/bulk-delete',
+                            {'paths': _selected.toList()});
+                        await _load();
+                      } on ApiException catch (e) {
+                        if (mounted) showMessage(context, e.message);
+                      }
+                    },
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: Text('Delete (${_selected.length})'),
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.red),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _emptyState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                color: AppColors.blue.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(14),
               ),
+              child: const Icon(Icons.folder_open_outlined,
+                  size: 27, color: AppColors.blue),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'No files here yet',
+              style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15.5,
+                  color: AppColors.text),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Upload your bot files or create main.py to get started.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.muted, fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FilledButton.icon(
+                  onPressed: _uploadFiles,
+                  icon: const Icon(Icons.upload_file_outlined, size: 17),
+                  label: const Text('Upload files'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.blue,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                OutlinedButton.icon(
+                  onPressed: _newFile,
+                  icon: const Icon(Icons.note_add_outlined, size: 17),
+                  label: const Text('New file'),
+                ),
+              ],
+            ),
           ],
         ),
       ),
     );
   }
+
 }
 
 class FileEditScreen extends StatefulWidget {

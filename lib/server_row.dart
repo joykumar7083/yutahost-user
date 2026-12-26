@@ -25,18 +25,29 @@ class ServerRow extends StatelessWidget {
   final bool selectMode;
   final bool selected;
 
-  bool get _suspended => bot.status.toLowerCase().contains('suspend');
+  bool get _suspended => bot.isSuspended;
+  bool get _adminSuspended => bot.isAdminSuspended;
+  bool get _expiredSuspended => bot.isExpiredSuspended;
+  bool get _crashed => bot.isCrashed;
+
+  static const _orange = Color(0xFFEA580C);
 
   @override
   Widget build(BuildContext context) {
     final suspended = _suspended;
-    final color = suspended ? AppColors.red : statusColor(bot.status);
+    final color = _adminSuspended
+        ? AppColors.red
+        : _expiredSuspended
+            ? _orange
+            : statusColor(bot.status);
     final ramFrac = bot.ramMb == 0
         ? 0.0
         : (bot.ramUsedMb / bot.ramMb).clamp(0.0, 1.0).toDouble();
-    final countdownColor = (suspended || bot.isExpired)
+    final countdownColor = _adminSuspended || bot.isExpired
         ? AppColors.red
-        : AppColors.muted;
+        : (_expiredSuspended || _crashed)
+            ? _orange
+            : AppColors.muted;
 
     return Material(
       color: Colors.transparent,
@@ -48,18 +59,22 @@ class ServerRow extends StatelessWidget {
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
           decoration: BoxDecoration(
-            color: suspended
+            color: _adminSuspended
                 ? const Color(0xFFFEF2F2)
-                : selected
-                    ? AppColors.blue.withValues(alpha: 0.05)
-                    : AppColors.card,
+                : _expiredSuspended
+                    ? const Color(0xFFFFF7ED)
+                    : selected
+                        ? AppColors.blue.withValues(alpha: 0.05)
+                        : AppColors.card,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: suspended
+              color: _adminSuspended
                   ? const Color(0xFFFECACA)
-                  : selected
-                      ? AppColors.blue
-                      : AppColors.cardBorder,
+                  : _expiredSuspended
+                      ? const Color(0xFFFED7AA)
+                      : selected
+                          ? AppColors.blue
+                          : AppColors.cardBorder,
               width: selected ? 1.5 : 1,
             ),
             boxShadow: [
@@ -101,15 +116,27 @@ class ServerRow extends StatelessWidget {
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
-                      color: (suspended ? AppColors.red : AppColors.blue)
+                      color: (_adminSuspended ||
+                                  _expiredSuspended ||
+                                  _crashed
+                              ? color
+                              : AppColors.blue)
                           .withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(
-                      suspended
+                      _adminSuspended
                           ? Icons.lock_outline_rounded
-                          : Icons.terminal_outlined,
-                      color: suspended ? AppColors.red : AppColors.blue,
+                          : _expiredSuspended
+                              ? Icons.timer_off_outlined
+                              : _crashed
+                                  ? Icons.error_outline_rounded
+                                  : Icons.terminal_outlined,
+                      color: _adminSuspended ||
+                              _expiredSuspended ||
+                              _crashed
+                          ? color
+                          : AppColors.blue,
                       size: 22,
                     ),
                   ),
@@ -130,15 +157,23 @@ class ServerRow extends StatelessWidget {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          suspended
+                          _adminSuspended
                               ? '${bot.planName} · Suspended — tap to inspect'
-                              : '${bot.planName} · ${bot.expiryCountdown}',
+                              : _expiredSuspended
+                                  ? '${bot.planName} · Expired · '
+                                      '${bot.deletionCountdown} — renew to keep'
+                                  : _crashed
+                                      ? '${bot.planName} · Crashed · '
+                                          '${bot.expiryCountdown}'
+                                      : '${bot.planName} · ${bot.expiryCountdown}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: countdownColor,
                             fontSize: 12,
-                            fontWeight: bot.isExpired && !suspended
+                            fontWeight: (_expiredSuspended ||
+                                    _crashed ||
+                                    (bot.isExpired && !suspended))
                                 ? FontWeight.w700
                                 : FontWeight.w400,
                           ),
@@ -196,9 +231,11 @@ class ServerRow extends StatelessWidget {
 
   Widget _statusPill(Color color) {
     final status = bot.status;
-    final label = status.isEmpty
-        ? 'Unknown'
-        : status[0].toUpperCase() + status.substring(1);
+    final label = _expiredSuspended
+        ? 'Expired'
+        : status.isEmpty
+            ? 'Unknown'
+            : status[0].toUpperCase() + status.substring(1);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(

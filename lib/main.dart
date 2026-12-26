@@ -421,7 +421,7 @@ class _HomeShellState extends State<HomeShell> {
     final session = widget.session;
     final pages = <Widget>[
       DashboardPremiumScreen(session: session, goTo: _goTo),
-      BotsPremiumScreen(session: session),
+      BotsPremiumScreen(session: session, goTo: _goTo),
       PlansPremiumScreen(session: session),
       WalletPremiumScreen(session: session),
       DeveloperPremiumScreen(session: session),
