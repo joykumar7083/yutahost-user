@@ -1,7 +1,7 @@
 name: bot_hosting_app
 description: Python / Telegram bot hosting app (YUTA). UI + backend API client; real bot running needs the VPS/Docker backend described in README.md.
 publish_to: 'none'
-version: 1.4.0+8
+version: 1.4.1+9
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

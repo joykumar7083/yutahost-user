@@ -67,6 +67,8 @@ Future<void> startPayment(
       builder: (_) => PaymentWebViewPage(
         title: title,
         paymentUrl: order.paymentUrl!,
+        api: api,
+        orderId: order.id,
       ),
     ),
   );
@@ -86,21 +88,34 @@ Future<void> startPayment(
 
 enum PaymentRedirect { success, failed, cancelled, unknown }
 
-/// Classify a gateway redirect URL. Patterns are deliberately broad;
-/// the backend webhook + order polling decide the real result.
+/// Classify a gateway redirect URL by PATH SEGMENTS only.
+///
+/// Bug fixed 2026-12-26: the old version matched substrings anywhere
+/// in the URL ('paid', 'complete', 'success', 'thank'), so the
+/// gateway checkout page itself (whose URL/query contains such
+/// words) was instantly treated as "payment success" after ~1
+/// second, closing the WebView before the user could pay. Now only
+/// exact path tokens count, query strings are ignored, and the real
+/// result still comes from backend order polling/webhook.
 PaymentRedirect classifyRedirect(String url) {
-  final u = url.toLowerCase();
-  if (u.contains('cancel')) return PaymentRedirect.cancelled;
-  if (u.contains('fail') ||
-      u.contains('error') ||
-      u.contains('declined') ||
-      u.contains('invalid')) {
+  final uri = Uri.tryParse(url);
+  if (uri == null) return PaymentRedirect.unknown;
+  final tokens = <String>{};
+  for (final seg in uri.pathSegments) {
+    tokens.addAll(seg.toLowerCase().split(RegExp(r'[-_]')));
+  }
+  if (tokens.contains('cancel') ||
+      tokens.contains('cancelled') ||
+      tokens.contains('canceled')) {
+    return PaymentRedirect.cancelled;
+  }
+  if (tokens.contains('fail') ||
+      tokens.contains('failed') ||
+      tokens.contains('failure') ||
+      tokens.contains('declined')) {
     return PaymentRedirect.failed;
   }
-  if (u.contains('success') ||
-      u.contains('paid') ||
-      u.contains('complete') ||
-      u.contains('thank')) {
+  if (tokens.contains('success') || tokens.contains('successful')) {
     return PaymentRedirect.success;
   }
   return PaymentRedirect.unknown;
@@ -111,10 +126,14 @@ class PaymentWebViewPage extends StatefulWidget {
     super.key,
     required this.title,
     required this.paymentUrl,
+    required this.api,
+    required this.orderId,
   });
 
   final String title;
   final String paymentUrl;
+  final ApiClient api;
+  final String orderId;
 
   @override
   State<PaymentWebViewPage> createState() => _PaymentWebViewPageState();
@@ -124,6 +143,7 @@ class _PaymentWebViewPageState extends State<PaymentWebViewPage> {
   late final WebViewController _controller;
   bool _loading = true;
   bool _finished = false;
+  Timer? _pollTimer;
 
   @override
   void initState() {
@@ -156,11 +176,36 @@ class _PaymentWebViewPageState extends State<PaymentWebViewPage> {
         ),
       )
       ..loadRequest(Uri.parse(widget.paymentUrl));
+    // Poll backend order status while the gateway page is open.
+    // The webhook is the source of truth: if it confirms payment,
+    // close the WebView ourselves. This works no matter what the
+    // gateway's redirect URLs look like.
+    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      if (_finished) return;
+      try {
+        final order = await widget.api.orderStatus(widget.orderId);
+        if (order.isPaid) {
+          _finish(PaymentRedirect.success);
+        } else if (order.status == 'failed' ||
+            order.status == 'expired') {
+          _finish(PaymentRedirect.failed);
+        }
+      } catch (_) {
+        // Keep polling; network hiccups must not close payment.
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
   }
 
   void _finish(PaymentRedirect result) {
     if (_finished || !mounted) return;
     _finished = true;
+    _pollTimer?.cancel();
     Navigator.of(context).pop(result);
   }
 
@@ -178,6 +223,16 @@ class _PaymentWebViewPageState extends State<PaymentWebViewPage> {
           icon: const Icon(Icons.close),
           tooltip: 'Cancel payment',
           onPressed: () => _finish(PaymentRedirect.cancelled),
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: FilledButton.icon(
+            onPressed: () => _finish(PaymentRedirect.unknown),
+            icon: const Icon(Icons.check_circle_outline),
+            label: const Text('I have paid — check status'),
+          ),
         ),
       ),
       body: Stack(
