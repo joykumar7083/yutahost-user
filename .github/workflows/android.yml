@@ -4,13 +4,13 @@
 # Copy/commit it yourself to .github/workflows/android.yml in your
 # GitHub repo (the assistant cannot push workflow files).
 #
-# SIGNING: release build currently uses the DEBUG signing key
-# (see android/app/build.gradle). Fine for your own phone test.
-# Before giving the APK to customers, create ONE fixed release
-# keystore and store it in GitHub Secrets (never in chat/repo),
-# then update build.gradle + this workflow to use it - otherwise
-# every new build may fail to install over the old version.
-# No secret values are invented or stored in this file.
+# SIGNING: fixed release keystore (alias "yutahost", PKCS12) decoded
+# in CI from GitHub Secrets YUTAHOST_KEYSTORE_BASE64 +
+# YUTAHOST_KEYSTORE_PASSWORD, so every build installs over the old
+# version. The keystore and password live ONLY in GitHub Secrets -
+# never in chat or in this repo. If the secrets are missing, the
+# build fails with a clear message instead of silently using a
+# different key.
 
 name: Build Android APK
 
@@ -66,10 +66,28 @@ jobs:
       - name: Test
         run: flutter test
 
+      # Decode the fixed release keystore from GitHub Secrets.
+      # Fails loudly if the secrets are missing, so a build can
+      # never silently ship with a different signing key.
+      - name: Decode release keystore
+        env:
+          YUTAHOST_KEYSTORE_BASE64: ${{ secrets.YUTAHOST_KEYSTORE_BASE64 }}
+          YUTAHOST_KEYSTORE_PASSWORD: ${{ secrets.YUTAHOST_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$YUTAHOST_KEYSTORE_BASE64" ] || [ -z "$YUTAHOST_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Missing signing secrets. Add YUTAHOST_KEYSTORE_BASE64 and YUTAHOST_KEYSTORE_PASSWORD in repo Settings > Secrets and variables > Actions, then re-run."
+            exit 1
+          fi
+          echo "$YUTAHOST_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/yutahost-release.p12"
+          echo "YUTAHOST_KEYSTORE_PATH=$RUNNER_TEMP/yutahost-release.p12" >> "$GITHUB_ENV"
+          echo "Release keystore decoded."
+
       # Optional: set a repo variable API_BASE_URL to bake the
       # backend URL into the APK. Empty = demo mode, URL can still
       # be set in the app Settings. Never put secrets here.
       - name: Build release APK
+        env:
+          YUTAHOST_KEYSTORE_PASSWORD: ${{ secrets.YUTAHOST_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "${{ vars.API_BASE_URL }}" ]; then
             flutter build apk --release --dart-define=API_BASE_URL="${{ vars.API_BASE_URL }}"
