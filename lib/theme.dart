@@ -1,34 +1,60 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
-/// Clean porcelain-white & cobalt theme for YutaHost.
-/// Lightweight animation only (opacity/transform tweens, no heavy blur)
-/// so normal Android phones stay smooth.
+/// Soft clean premium iOS look for YutaHost (approved mockup):
+/// off-white background, soft violet-blue gradient accents, white
+/// rounded cards (24-28px), generous spacing, icons only.
+/// Lightweight animation only (opacity/transform tweens; the one
+/// backdrop blur is the floating nav pill) so normal Android
+/// phones stay smooth.
 class AppColors {
-  static const bg = Color(0xFFF8F9FB);
-  static const bg2 = Color(0xFFFFFFFF);
+  static const bg = Color(0xFFF5F6FB);
+  static const bg2 = Color(0xFFEEF0FF);
   static const card = Color(0xFFFFFFFF);
-  static const cardBorder = Color(0xFFE5E7EB);
-  static const cyan = Color(0xFF2563EB);
-  static const blue = Color(0xFF1D4ED8);
-  static const violet = Color(0xFF0B1220);
-  static const text = Color(0xFF0B1220);
-  static const muted = Color(0xFF6B7280);
-  static const green = Color(0xFF15803D);
-  static const red = Color(0xFFB91C1C);
-  static const amber = Color(0xFFB45309);
+  static const cardBorder = Color(0xFFE7E9F6);
+  static const track = Color(0xFFECEEF8);
+  static const cyan = Color(0xFF4FC3FF);
+  static const blue = Color(0xFF5B4BE0);
+  static const violet = Color(0xFF6D5CFF);
+  static const text = Color(0xFF17182B);
+  static const muted = Color(0xFF8A8EB0);
+  static const green = Color(0xFF12995F);
+  static const greenSoft = Color(0xFFE7F9F0);
+  static const red = Color(0xFFE0445E);
+  static const redSoft = Color(0xFFFFEEF0);
+  static const amber = Color(0xFFC77400);
+  static const amberSoft = Color(0xFFFFF3E0);
+  static const shadow = Color(0xFF5050A0);
 
   static const gradient = LinearGradient(
-    colors: [Color(0xFF1D4ED8), Color(0xFF1E40AF)],
+    colors: [Color(0xFF6D5CFF), Color(0xFF8B7BFF), Color(0xFF4FC3FF)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
+
+  static const softShadow = [
+    BoxShadow(
+      color: Color(0x145050A0),
+      blurRadius: 24,
+      offset: Offset(0, 8),
+    ),
+  ];
 }
+
+/// iOS spring curve used by the nav bubble, tabs and entrances.
+const springCurve = Cubic(0.34, 1.4, 0.4, 1);
 
 ThemeData buildTheme() {
   final base = ThemeData.light(useMaterial3: true);
+  OutlineInputBorder inputBorder(Color color, [double width = 1.5]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: color, width: width),
+      );
   return base.copyWith(
     scaffoldBackgroundColor: AppColors.bg,
-    dividerColor: const Color(0xFFEEF0F3),
+    dividerColor: AppColors.track,
     colorScheme: base.colorScheme.copyWith(
       primary: AppColors.blue,
       secondary: AppColors.cyan,
@@ -36,144 +62,234 @@ ThemeData buildTheme() {
       onSurface: AppColors.text,
       error: AppColors.red,
     ),
+    // iOS-style slide transitions on every route push.
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      },
+    ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: AppColors.card,
+      backgroundColor: AppColors.bg,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      scrolledUnderElevation: 0.5,
-      shadowColor: Color(0xFFE5E7EB),
+      scrolledUnderElevation: 0,
       foregroundColor: AppColors.text,
       titleTextStyle: TextStyle(
         color: AppColors.text,
-        fontSize: 17,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.2,
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.4,
       ),
     ),
     dividerTheme: const DividerThemeData(
-      color: Color(0xFFEEF0F3),
+      color: AppColors.track,
       thickness: 1,
       space: 1,
+    ),
+    cardTheme: CardThemeData(
+      color: AppColors.card,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+      ),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: AppColors.card,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: AppColors.cardBorder),
+        borderRadius: BorderRadius.circular(28),
       ),
     ),
-    navigationBarTheme: NavigationBarThemeData(
+    bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: AppColors.card,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: AppColors.blue.withValues(alpha: 0.10),
-      labelTextStyle: WidgetStateProperty.resolveWith((states) {
-        final active = states.contains(WidgetState.selected);
-        return TextStyle(
-          fontSize: 11,
-          fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-          color: active ? AppColors.blue : AppColors.muted,
-        );
-      }),
-      iconTheme: WidgetStateProperty.resolveWith((states) {
-        final active = states.contains(WidgetState.selected);
-        return IconThemeData(
-          size: 21,
-          color: active ? AppColors.blue : AppColors.muted,
-        );
-      }),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: AppColors.text,
+      contentTextStyle: const TextStyle(
+        color: Colors.white,
+        fontSize: 13.5,
+        fontWeight: FontWeight.w600,
+      ),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(999),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: AppColors.card,
+      selectedColor: AppColors.text,
+      checkmarkColor: Colors.white,
+      secondaryLabelStyle: const TextStyle(
+        color: Colors.white,
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+      ),
+      side: BorderSide.none,
+      labelStyle: const TextStyle(
+        color: AppColors.text,
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(999),
+      ),
+    ),
+    tabBarTheme: TabBarThemeData(
+      labelColor: Colors.white,
+      unselectedLabelColor: AppColors.muted,
+      labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+      unselectedLabelStyle:
+          const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+      indicator: BoxDecoration(
+        color: AppColors.text,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      indicatorSize: TabBarIndicatorSize.tab,
+      dividerColor: Colors.transparent,
+      tabAlignment: TabAlignment.start,
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: const WidgetStatePropertyAll(Colors.white),
+      trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? AppColors.violet
+            : const Color(0xFFDFE2F2),
+      ),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      color: AppColors.violet,
+      linearTrackColor: AppColors.track,
+    ),
+    listTileTheme: ListTileThemeData(
+      iconColor: AppColors.blue,
+      titleTextStyle: const TextStyle(
+        color: AppColors.text,
+        fontSize: 14.5,
+        fontWeight: FontWeight.w700,
+      ),
+      subtitleTextStyle: const TextStyle(
+        color: AppColors.muted,
+        fontSize: 12.5,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: AppColors.violet,
+      foregroundColor: Colors.white,
+      elevation: 4,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: AppColors.card,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      hintStyle: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 14),
-      labelStyle: const TextStyle(color: AppColors.muted, fontSize: 13.5),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: AppColors.cardBorder),
+      contentPadding:
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      hintStyle: const TextStyle(color: Color(0xFF9A9EC0), fontSize: 14.5),
+      labelStyle: const TextStyle(
+        color: Color(0xFF555A7D),
+        fontSize: 13.5,
+        fontWeight: FontWeight.w700,
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: AppColors.cardBorder),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: AppColors.blue, width: 1.5),
-      ),
+      helperStyle: const TextStyle(color: AppColors.muted, fontSize: 12),
+      border: inputBorder(AppColors.track, 2),
+      enabledBorder: inputBorder(AppColors.track, 2),
+      focusedBorder: inputBorder(AppColors.violet, 2),
+      errorBorder: inputBorder(AppColors.red, 2),
+      focusedErrorBorder: inputBorder(AppColors.red, 2),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
         elevation: 0,
         backgroundColor: AppColors.blue,
         foregroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.blue,
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: AppColors.text,
-        side: const BorderSide(color: AppColors.cardBorder),
-        backgroundColor: AppColors.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+        foregroundColor: const Color(0xFF555A7D),
+        side: BorderSide.none,
+        backgroundColor: const Color(0xFFF0F1F8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: AppColors.blue,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
       ),
     ),
   );
 }
 
-/// Clean white/alabaster page surface with zero loud glow.
+/// Off-white page surface with a very soft violet-blue wash.
 class PageBackground extends StatelessWidget {
   const PageBackground({super.key, required this.child});
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: AppColors.bg,
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFFF2F3FF), AppColors.bg, Color(0xFFF0F8FF)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
       child: child,
     );
   }
 }
 
-/// Crisp single-elevation porcelain white card.
+/// White rounded card (26px) with a soft violet shadow.
 class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(16),
+    this.padding = const EdgeInsets.all(18),
     this.onTap,
+    this.radius = 26,
   });
   final Widget child;
   final EdgeInsets padding;
   final VoidCallback? onTap;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(14);
+    final borderRadius = BorderRadius.circular(radius);
     final card = Container(
       padding: padding,
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: radius,
-        border: Border.all(color: AppColors.cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0B1220).withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        borderRadius: borderRadius,
+        boxShadow: AppColors.softShadow,
       ),
       child: child,
     );
@@ -182,15 +298,15 @@ class GlassCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: radius,
+        borderRadius: borderRadius,
         child: card,
       ),
     );
   }
 }
 
-/// Refined solid-cobalt primary button (clean 10px corners, crisp weight).
-class GradientButton extends StatelessWidget {
+/// Violet-blue gradient primary button with a soft press scale.
+class GradientButton extends StatefulWidget {
   const GradientButton({
     super.key,
     required this.label,
@@ -204,48 +320,75 @@ class GradientButton extends StatelessWidget {
   final bool loading;
 
   @override
+  State<GradientButton> createState() => _GradientButtonState();
+}
+
+class _GradientButtonState extends State<GradientButton> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    final enabled = onPressed != null && !loading;
-    final radius = BorderRadius.circular(10);
+    final enabled = widget.onPressed != null && !widget.loading;
+    final radius = BorderRadius.circular(16);
     return Opacity(
       opacity: enabled ? 1 : 0.5,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.blue,
-          borderRadius: radius,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: enabled ? onPressed : null,
+      child: AnimatedScale(
+        scale: _pressed && enabled ? 0.97 : 1,
+        duration: const Duration(milliseconds: 140),
+        curve: springCurve,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: AppColors.gradient,
             borderRadius: radius,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 18),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (loading)
-                    const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        color: Colors.white,
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.violet.withValues(alpha: 0.35),
+                blurRadius: 22,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: enabled ? widget.onPressed : null,
+              onTapDown: (_) => setState(() => _pressed = true),
+              onTapUp: (_) => setState(() => _pressed = false),
+              onTapCancel: () => setState(() => _pressed = false),
+              borderRadius: radius,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(vertical: 15, horizontal: 18),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (widget.loading)
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: Colors.white,
+                        ),
+                      )
+                    else if (widget.icon != null)
+                      Icon(widget.icon, color: Colors.white, size: 18),
+                    if (widget.loading || widget.icon != null)
+                      const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        widget.label,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.1,
+                        ),
                       ),
-                    )
-                  else if (icon != null)
-                    Icon(icon, color: Colors.white, size: 18),
-                  if (loading || icon != null) const SizedBox(width: 8),
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.1,
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -265,12 +408,12 @@ class FadeSlideIn extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 280 + delayMs),
+      duration: Duration(milliseconds: 450 + delayMs),
       curve: Curves.easeOutCubic,
       builder: (context, t, child) => Opacity(
-        opacity: t,
+        opacity: t.clamp(0.0, 1.0),
         child: Transform.translate(
-          offset: Offset(0, 10 * (1 - t)),
+          offset: Offset(0, 18 * (1 - t)),
           child: child,
         ),
       ),
@@ -455,14 +598,13 @@ class _ToastOverlayState extends State<_ToastOverlay>
                   color: Colors.transparent,
                   child: Container(
                     constraints: const BoxConstraints(maxWidth: 460),
-                    padding: const EdgeInsets.fromLTRB(12, 11, 16, 11),
+                    padding: const EdgeInsets.fromLTRB(14, 12, 18, 12),
                     decoration: BoxDecoration(
-                      color: AppColors.card,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.cardBorder),
+                      color: AppColors.text,
+                      borderRadius: BorderRadius.circular(999),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF0B1220).withValues(alpha: 0.08),
+                          color: const Color(0xFF17182B).withValues(alpha: 0.08),
                           blurRadius: 20,
                           offset: const Offset(0, 6),
                         ),
@@ -477,9 +619,9 @@ class _ToastOverlayState extends State<_ToastOverlay>
                           child: Text(
                             widget.message,
                             style: const TextStyle(
-                              color: AppColors.text,
+                              color: Colors.white,
                               fontSize: 13.5,
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w600,
                               height: 1.35,
                             ),
                           ),
@@ -513,7 +655,7 @@ Future<void> showPremiumDialog(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Dismiss',
-    barrierColor: const Color(0xFF0B1220).withValues(alpha: 0.30),
+    barrierColor: const Color(0xFF17182B).withValues(alpha: 0.30),
     transitionDuration: const Duration(milliseconds: 200),
     pageBuilder: (ctx, _, __) => Center(
       child: Padding(
@@ -526,11 +668,11 @@ Future<void> showPremiumDialog(
               padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
               decoration: BoxDecoration(
                 color: AppColors.card,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(28),
                 border: Border.all(color: AppColors.cardBorder),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF0B1220).withValues(alpha: 0.14),
+                    color: const Color(0xFF17182B).withValues(alpha: 0.14),
                     blurRadius: 36,
                     offset: const Offset(0, 14),
                   ),
@@ -544,7 +686,7 @@ Future<void> showPremiumDialog(
                     height: 48,
                     decoration: BoxDecoration(
                       color: color.withValues(alpha: 0.09),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(18),
                       border: Border.all(color: color.withValues(alpha: 0.18)),
                     ),
                     child: Icon(icon, color: color, size: 24),
@@ -621,16 +763,16 @@ Future<void> showSuspendedDialog(
       backgroundColor: AppColors.card,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFFECACA)),
+        borderRadius: BorderRadius.circular(28),
+        side: const BorderSide(color: Color(0xFFFFD3DB)),
       ),
       icon: Container(
         width: 52,
         height: 52,
         decoration: BoxDecoration(
-          color: const Color(0xFFFEF2F2),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFFECACA)),
+          color: const Color(0xFFFFEEF0),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFFFD3DB)),
         ),
         child: const Icon(
           Icons.lock_outline_rounded,
@@ -642,7 +784,7 @@ Future<void> showSuspendedDialog(
         'Server Suspended',
         textAlign: TextAlign.center,
         style: TextStyle(
-          color: Color(0xFF7F1D1D),
+          color: Color(0xFF9E2438),
           fontSize: 17,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.2,
@@ -691,16 +833,16 @@ Future<void> showAccountSuspendedDialog(BuildContext context) {
       backgroundColor: AppColors.card,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFFECACA)),
+        borderRadius: BorderRadius.circular(28),
+        side: const BorderSide(color: Color(0xFFFFD3DB)),
       ),
       icon: Container(
         width: 52,
         height: 52,
         decoration: BoxDecoration(
-          color: const Color(0xFFFEF2F2),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFFECACA)),
+          color: const Color(0xFFFFEEF0),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFFFD3DB)),
         ),
         child: const Icon(
           Icons.gpp_bad_outlined,
@@ -712,7 +854,7 @@ Future<void> showAccountSuspendedDialog(BuildContext context) {
         'Account Suspended',
         textAlign: TextAlign.center,
         style: TextStyle(
-          color: Color(0xFF7F1D1D),
+          color: Color(0xFF9E2438),
           fontSize: 17,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.2,
@@ -754,27 +896,385 @@ class LiveBadge extends StatelessWidget {
       valueListenable: connected,
       builder: (_, live, __) {
         final c = live ? AppColors.green : AppColors.amber;
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: c),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              live ? 'LIVE' : 'CONNECTING',
-              style: TextStyle(
-                color: c,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.2,
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          decoration: BoxDecoration(
+            color: c.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PulseDot(color: c),
+              const SizedBox(width: 6),
+              Text(
+                live ? 'LIVE' : 'CONNECTING',
+                style: TextStyle(
+                  color: c,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.2,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
+    );
+  }
+}
+
+
+// ---------------------------------------------------------------------------
+// Shared soft-UI widgets (mockup): floating glass pill nav with a
+// sliding bubble, animated gradient bars, status pills, icon tiles,
+// section titles and menu rows. Screens inherit these so the whole
+// app stays one design.
+// ---------------------------------------------------------------------------
+
+class NavItem {
+  const NavItem(this.icon, this.selectedIcon, this.label);
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+}
+
+/// Floating glass pill bottom navigation. A gradient bubble slides
+/// (Telegram-style, iOS spring) behind the selected tab; the icon
+/// lifts and grows while its label turns white.
+class FloatingPillNav extends StatelessWidget {
+  const FloatingPillNav({
+    super.key,
+    required this.index,
+    required this.onTap,
+    required this.items,
+  });
+  final int index;
+  final ValueChanged<int> onTap;
+  final List<NavItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(30),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.shadow.withValues(alpha: 0.22),
+            blurRadius: 34,
+            offset: const Offset(0, 14),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(30),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(30),
+            ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final itemWidth = constraints.maxWidth / items.length;
+              return SizedBox(
+                height: 52,
+                child: Stack(
+                  children: [
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 450),
+                      curve: springCurve,
+                      left: index * itemWidth,
+                      top: 0,
+                      bottom: 0,
+                      width: itemWidth,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: AppColors.gradient,
+                          borderRadius: BorderRadius.circular(22),
+                          boxShadow: [
+                            BoxShadow(
+                              color:
+                                  AppColors.violet.withValues(alpha: 0.4),
+                              blurRadius: 18,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        for (var i = 0; i < items.length; i++)
+                          SizedBox(
+                            width: itemWidth,
+                            child: _navButton(i),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _navButton(int i) {
+    final selected = i == index;
+    final item = items[i];
+    final color = selected ? Colors.white : const Color(0xFF9A9EC0);
+    return InkWell(
+      onTap: () => onTap(i),
+      borderRadius: BorderRadius.circular(22),
+      child: SizedBox(
+        height: 52,
+        child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          AnimatedSlide(
+            duration: const Duration(milliseconds: 350),
+            curve: springCurve,
+            offset: Offset(0, selected ? -0.1 : 0),
+            child: AnimatedScale(
+              duration: const Duration(milliseconds: 350),
+              curve: springCurve,
+              scale: selected ? 1.12 : 1,
+              child: Icon(
+                selected ? item.selectedIcon : item.icon,
+                size: 21,
+                color: color,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 250),
+            style: TextStyle(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+            child: Text(
+              item.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Animated gradient usage/expiry bar (mockup .bar).
+class SoftBar extends StatelessWidget {
+  const SoftBar({
+    super.key,
+    required this.fraction,
+    this.colors = const [AppColors.violet, AppColors.cyan],
+    this.height = 7,
+  });
+  final double fraction;
+  final List<Color> colors;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = fraction.clamp(0.0, 1.0).toDouble();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        height: height,
+        color: AppColors.track,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: value),
+            duration: const Duration(milliseconds: 800),
+            curve: Curves.easeOutCubic,
+            builder: (context, t, _) => FractionallySizedBox(
+              widthFactor: t == 0 ? 0.001 : t,
+              heightFactor: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: colors),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Soft status pill with a dot (mockup .pill).
+class StatusPill extends StatelessWidget {
+  const StatusPill({super.key, required this.label, required this.color});
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Gradient icon tile (mockup .icon), 46px / 16px radius by default.
+class IconTile extends StatelessWidget {
+  const IconTile({
+    super.key,
+    required this.icon,
+    this.gradient = AppColors.gradient,
+    this.size = 46,
+  });
+  final IconData icon;
+  final Gradient gradient;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: gradient,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Icon(icon, color: Colors.white, size: size * 0.48),
+    );
+  }
+}
+
+/// Section heading (mockup .sec).
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.2,
+          color: AppColors.text,
+        ),
+      ),
+    );
+  }
+}
+
+/// White menu row card with icon tile, title/subtitle and chevron
+/// (mockup .menurow).
+class MenuRowCard extends StatelessWidget {
+  const MenuRowCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.gradient = AppColors.gradient,
+    this.onTap,
+    this.trailing,
+  });
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Gradient gradient;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppColors.softShadow,
+      ),
+      child: Row(
+        children: [
+          IconTile(icon: icon, gradient: gradient),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.text,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          trailing ??
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: Color(0xFFC3C7E2),
+                size: 20,
+              ),
+        ],
+      ),
+    );
+    if (onTap == null) return row;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: row,
+      ),
     );
   }
 }

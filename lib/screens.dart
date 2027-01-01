@@ -59,7 +59,7 @@ Color statusColor(String status) {
     case 'crashed':
       // Orange, distinct from suspended red: a crashed server can
       // be started again, a suspended one cannot.
-      return const Color(0xFFEA580C);
+      return const Color(0xFFC77400);
     case 'suspended':
       return AppColors.red;
     case 'pending':
@@ -75,7 +75,7 @@ Widget demoBanner() {
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     decoration: BoxDecoration(
       color: AppColors.amber.withValues(alpha: 0.13),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(24),
       border: Border.all(color: AppColors.amber.withValues(alpha: 0.45)),
     ),
     child: const Row(
@@ -235,7 +235,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF0E3A5D), Color(0xFF123B8F), Color(0xFF3B1D8F)],
+                  colors: [Color(0xFF6D5CFF), Color(0xFF8B7BFF), Color(0xFF4FC3FF)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -272,13 +272,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         child: GradientButton(
                           label: 'Add Balance',
                           icon: Icons.add_card_outlined,
-                          onPressed: () => widget.goTo(3),
+                          onPressed: () => widget.goTo(4),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: () => widget.goTo(2),
+                          onPressed: () => widget.goTo(3),
                           icon: const Icon(Icons.workspace_premium_outlined),
                           label: const Text('View Plans'),
                           style: OutlinedButton.styleFrom(
@@ -286,7 +286,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             side: const BorderSide(color: AppColors.cardBorder),
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16)),
+                                borderRadius: BorderRadius.circular(24)),
                           ),
                         ),
                       ),
@@ -430,7 +430,7 @@ class BotTile extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(15),
+              borderRadius: BorderRadius.circular(24),
               gradient: AppColors.gradient,
             ),
             child: const Icon(Icons.terminal_outlined,
@@ -910,7 +910,7 @@ class _UploadBotScreenState extends State<UploadBotScreen> {
                     width: 48,
                     height: 48,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(15),
+                      borderRadius: BorderRadius.circular(24),
                       gradient: AppColors.gradient,
                     ),
                     child: const Icon(Icons.upload_file_outlined,
@@ -1013,7 +1013,7 @@ class _UploadBotScreenState extends State<UploadBotScreen> {
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(50),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(24)),
               ),
             ),
           ],
@@ -1376,7 +1376,7 @@ class _BotDetailScreenState extends State<BotDetailScreen> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: const Color(0xFF020617),
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(26),
                 border: Border.all(color: AppColors.cardBorder),
               ),
               child: _logsLoading && _logLines.isEmpty
@@ -1394,7 +1394,7 @@ class _BotDetailScreenState extends State<BotDetailScreen> {
                           fontFamily: 'monospace',
                           fontSize: 12,
                           height: 1.5,
-                          color: Color(0xFFA5F3FC),
+                          color: Color(0xFFBDEBFF),
                         ),
                       ),
                     ),
@@ -1467,7 +1467,7 @@ class _BotDetailScreenState extends State<BotDetailScreen> {
         side: BorderSide(color: color.withValues(alpha: 0.55)),
         padding: const EdgeInsets.symmetric(vertical: 13),
         shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
     );
   }
@@ -1705,7 +1705,7 @@ class _WalletScreenState extends State<WalletScreen> {
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF0E3A5D), Color(0xFF123B8F), Color(0xFF3B1D8F)],
+                colors: [Color(0xFF6D5CFF), Color(0xFF8B7BFF), Color(0xFF4FC3FF)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -1886,7 +1886,7 @@ class DeveloperScreen extends StatelessWidget {
                     side: const BorderSide(color: AppColors.cardBorder),
                     minimumSize: const Size.fromHeight(50),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16)),
+                        borderRadius: BorderRadius.circular(24)),
                   ),
                 ),
               ],
@@ -2064,7 +2064,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(50),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(24)),
               ),
             ),
             const SizedBox(height: 10),
@@ -2081,7 +2081,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     color: AppColors.amber.withValues(alpha: 0.55)),
                 minimumSize: const Size.fromHeight(50),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(24)),
               ),
             ),
             AccountExtras(session: widget.session),

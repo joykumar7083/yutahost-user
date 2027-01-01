@@ -21,7 +21,7 @@ class BotsPremiumScreen extends StatefulWidget {
       {super.key, required this.session, required this.goTo});
   final Session session;
 
-  /// Switches the home shell tab (Plans = 2, for Create Server
+  /// Switches the home shell tab (Plans = 3, for Create Server
   /// when there is no active plan).
   final void Function(int tab) goTo;
 
@@ -30,7 +30,7 @@ class BotsPremiumScreen extends StatefulWidget {
 }
 
 class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
-  static const _navy = Color(0xFF0F172A);
+  static const _navy = Color(0xFF5050A0);
 
   List<BotInfo> _bots = const [];
   bool _loading = true;
@@ -143,7 +143,7 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
                 decoration: BoxDecoration(
                   color: AppColors.card,
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: AppColors.cardBorder),
+                  boxShadow: AppColors.softShadow,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -188,7 +188,7 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
                                   color: AppColors.cardBorder),
                               minimumSize: const Size.fromHeight(48),
                               shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16)),
+                                  borderRadius: BorderRadius.circular(24)),
                             ),
                             child: const Text('Cancel'),
                           ),
@@ -202,7 +202,7 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
                                   danger ? AppColors.red : AppColors.blue,
                               minimumSize: const Size.fromHeight(48),
                               shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16)),
+                                  borderRadius: BorderRadius.circular(24)),
                             ),
                             child: Text(action,
                                 style: const TextStyle(
@@ -301,7 +301,7 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
     await showCreateServerSheet(
       context,
       session: widget.session,
-      onGoPlans: () => widget.goTo(2),
+      onGoPlans: () => widget.goTo(3),
       onCreated: () => _load(silent: true),
     );
     _load(silent: true);
@@ -354,7 +354,7 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
                         elevation: 0,
                         minimumSize: const Size.fromHeight(48),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                            borderRadius: BorderRadius.circular(16)),
                         textStyle: const TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w700),
                       ),
@@ -378,7 +378,7 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size.fromHeight(48),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                            borderRadius: BorderRadius.circular(16)),
                         textStyle: const TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w700),
                       ),
@@ -587,8 +587,8 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
       padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.cardBorder),
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: AppColors.softShadow,
         boxShadow: [
           BoxShadow(
             color: _navy.withValues(alpha: 0.12),
@@ -645,7 +645,7 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           minimumSize: const Size(0, 40),
           shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12)),
+              borderRadius: BorderRadius.circular(16)),
         ),
       ),
     );
@@ -657,8 +657,8 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
       padding: padding ?? const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.cardBorder),
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: AppColors.softShadow,
       ),
       child: child,
     );

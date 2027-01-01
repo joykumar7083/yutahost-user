@@ -39,7 +39,7 @@ class DeveloperPremiumScreen extends StatelessWidget {
             decoration: BoxDecoration(
               color: AppColors.card,
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: AppColors.cardBorder),
+              boxShadow: AppColors.softShadow,
             ),
             child: Column(
               children: [
@@ -89,7 +89,7 @@ class DeveloperPremiumScreen extends StatelessWidget {
                     backgroundColor: AppColors.blue,
                     minimumSize: const Size.fromHeight(50),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16)),
+                        borderRadius: BorderRadius.circular(24)),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -102,7 +102,7 @@ class DeveloperPremiumScreen extends StatelessWidget {
                     side: const BorderSide(color: AppColors.cardBorder),
                     minimumSize: const Size.fromHeight(50),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16)),
+                        borderRadius: BorderRadius.circular(24)),
                   ),
                 ),
               ],
@@ -112,44 +112,13 @@ class DeveloperPremiumScreen extends StatelessWidget {
         const SizedBox(height: 14),
         FadeSlideIn(
           delayMs: 60,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => SettingsPremiumScreen(session: session),
-                ),
-              ),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.card,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: AppColors.cardBorder),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.settings_outlined, color: AppColors.blue),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Server settings',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.text)),
-                          SizedBox(height: 2),
-                          Text('Backend URL, updates and account',
-                              style: TextStyle(
-                                  color: AppColors.muted, fontSize: 12.5)),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.chevron_right, color: AppColors.muted),
-                  ],
-                ),
+          child: MenuRowCard(
+            icon: Icons.settings_outlined,
+            title: 'Server settings',
+            subtitle: 'Backend URL, updates and account',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => SettingsPremiumScreen(session: session),
               ),
             ),
           ),
@@ -159,8 +128,8 @@ class DeveloperPremiumScreen extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: AppColors.card,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.cardBorder),
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: AppColors.softShadow,
           ),
           child: const Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -169,7 +138,7 @@ class DeveloperPremiumScreen extends StatelessWidget {
               SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Bot Hosting v0.1.0. Running a real bot needs the hosting '
+                  'YutaHost v1.8.0. Running a real bot needs the hosting '
                   'backend on a server you control. For payment help, message '
                   'on Telegram with your order ID.',
                   style: TextStyle(

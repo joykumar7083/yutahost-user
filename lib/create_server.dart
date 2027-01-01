@@ -143,7 +143,7 @@ class _CreateServerSheetState extends State<_CreateServerSheet> {
                   height: 42,
                   decoration: BoxDecoration(
                     color: AppColors.blue.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: const Icon(Icons.dns_outlined,
                       color: AppColors.blue, size: 21),
@@ -191,12 +191,12 @@ class _CreateServerSheetState extends State<_CreateServerSheet> {
               decoration: BoxDecoration(
                 color: hasPlan
                     ? AppColors.blue.withValues(alpha: 0.06)
-                    : const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(12),
+                    : const Color(0xFFFFF3E0),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: hasPlan
                       ? AppColors.blue.withValues(alpha: 0.18)
-                      : const Color(0xFFFDE68A),
+                      : const Color(0xFFFFE0B8),
                 ),
               ),
               child: Row(
@@ -251,7 +251,7 @@ class _CreateServerSheetState extends State<_CreateServerSheet> {
                     elevation: 0,
                     minimumSize: const Size.fromHeight(50),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                        borderRadius: BorderRadius.circular(16)),
                     textStyle: const TextStyle(
                         fontSize: 15, fontWeight: FontWeight.w700),
                   ),
@@ -273,7 +273,7 @@ class _CreateServerSheetState extends State<_CreateServerSheet> {
                     elevation: 0,
                     minimumSize: const Size.fromHeight(50),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                        borderRadius: BorderRadius.circular(16)),
                     textStyle: const TextStyle(
                         fontSize: 15, fontWeight: FontWeight.w700),
                   ),

@@ -99,7 +99,7 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
     await showCreateServerSheet(
       context,
       session: widget.session,
-      onGoPlans: () => widget.goTo(2),
+      onGoPlans: () => widget.goTo(3),
       onCreated: () => _load(silent: true),
     );
     _load(silent: true);
@@ -176,9 +176,9 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
           Row(
             children: [
               _quickAction(Icons.account_balance_wallet_outlined, 'Add Funds',
-                  () => widget.goTo(3)),
+                  () => widget.goTo(4)),
               const SizedBox(width: 8),
-              _quickAction(Icons.layers_outlined, 'Plans', () => widget.goTo(2)),
+              _quickAction(Icons.layers_outlined, 'Plans', () => widget.goTo(3)),
               const SizedBox(width: 8),
               _quickAction(Icons.support_agent_outlined, 'Support', () {
                 Navigator.of(context).push(MaterialPageRoute(
@@ -219,11 +219,11 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
     return Row(
       children: [
         Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: AppColors.text,
-            borderRadius: BorderRadius.circular(11),
+          width: 42,
+          height: 42,
+          decoration: const BoxDecoration(
+            gradient: AppColors.gradient,
+            shape: BoxShape.circle,
           ),
           alignment: Alignment.center,
           child: Text(
@@ -282,18 +282,18 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
             ? '${first.name} is suspended'
             : '${suspended.length} servers are suspended');
     final accent =
-        expiredOnly ? const Color(0xFFEA580C) : AppColors.red;
+        expiredOnly ? const Color(0xFFC77400) : AppColors.red;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: expiredOnly
-            ? const Color(0xFFFFF7ED)
-            : const Color(0xFFFEF2F2),
-        borderRadius: BorderRadius.circular(14),
+            ? const Color(0xFFFFF3E0)
+            : const Color(0xFFFFEEF0),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
             color: expiredOnly
-                ? const Color(0xFFFED7AA)
-                : const Color(0xFFFECACA)),
+                ? const Color(0xFFFFE0B8)
+                : const Color(0xFFFFD3DB)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -313,8 +313,8 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
                   title,
                   style: TextStyle(
                     color: expiredOnly
-                        ? const Color(0xFF7C2D12)
-                        : const Color(0xFF7F1D1D),
+                        ? const Color(0xFF8A4E0E)
+                        : const Color(0xFF9E2438),
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -327,8 +327,8 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
                       : 'Console & power controls are locked until unsuspended.',
                   style: TextStyle(
                       color: expiredOnly
-                          ? const Color(0xFF9A3412)
-                          : const Color(0xFF991B1B),
+                          ? const Color(0xFF9A5A12)
+                          : const Color(0xFFC22E47),
                       fontSize: 12),
                 ),
               ],
@@ -345,7 +345,7 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
                 : () => showSuspendedDialog(
                       context,
                       botName: first.name,
-                      onSupport: () => widget.goTo(4),
+                      onSupport: () => widget.goTo(5),
                     ),
             style: TextButton.styleFrom(
               foregroundColor: accent,
@@ -364,14 +364,13 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.cardBorder),
+        gradient: AppColors.gradient,
+        borderRadius: BorderRadius.circular(28),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0B1220).withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
+            color: AppColors.violet.withValues(alpha: 0.35),
+            blurRadius: 30,
+            offset: const Offset(0, 14),
           ),
         ],
       ),
@@ -381,42 +380,42 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
           const Text(
             'Wallet balance',
             style: TextStyle(
-              color: AppColors.muted,
+              color: Color(0xCCFFFFFF),
               fontSize: 12.5,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 6),
           Text(
             '৳${user.balanceBdt.toStringAsFixed(0)}',
             style: const TextStyle(
-              color: AppColors.text,
-              fontSize: 32,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.6,
+              color: Colors.white,
+              fontSize: 36,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.8,
               height: 1.1,
             ),
           ),
           const SizedBox(height: 6),
           Text(
             'Active plan: ${user.planName}',
-            style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+            style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 12.5),
           ),
           const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => widget.goTo(3),
+                  onPressed: () => widget.goTo(4),
                   icon: const Icon(Icons.add_card_outlined, size: 17),
                   label: const Text('Add balance'),
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.blue,
-                    foregroundColor: Colors.white,
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.blue,
                     elevation: 0,
                     minimumSize: const Size.fromHeight(44),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     textStyle: const TextStyle(
                       fontSize: 13.5,
@@ -428,16 +427,16 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () => widget.goTo(2),
+                  onPressed: () => widget.goTo(3),
                   icon: const Icon(Icons.layers_outlined, size: 17),
                   label: const Text('Buy plan'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.text,
-                    backgroundColor: AppColors.card,
-                    side: const BorderSide(color: AppColors.cardBorder),
+                    foregroundColor: Colors.white,
+                    backgroundColor: Colors.white.withValues(alpha: 0.22),
+                    side: BorderSide.none,
                     minimumSize: const Size.fromHeight(44),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     textStyle: const TextStyle(
                       fontSize: 13.5,
@@ -458,8 +457,8 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.cardBorder),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: AppColors.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -495,15 +494,15 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(20),
           onTap: go,
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
             decoration: BoxDecoration(
-              color: primary ? AppColors.blue : AppColors.card,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                  color: primary ? AppColors.blue : AppColors.cardBorder),
+              gradient: primary ? AppColors.gradient : null,
+              color: primary ? null : AppColors.card,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: AppColors.softShadow,
             ),
             child: Column(
               children: [
@@ -569,7 +568,7 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
               height: 48,
               decoration: BoxDecoration(
                 color: AppColors.blue.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(16),
               ),
               child: const Icon(
                 Icons.dns_outlined,
@@ -615,7 +614,7 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(46),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
+                    borderRadius: BorderRadius.circular(16)),
               ),
             ),
           ],
@@ -648,8 +647,8 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.cardBorder),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: AppColors.softShadow,
       ),
       child: child,
     );

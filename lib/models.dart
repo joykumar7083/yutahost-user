@@ -16,6 +16,18 @@ class BotInfo {
     this.startupFile = 'main.py',
     this.suspendReason,
     this.deleteAt,
+    this.kind = 'bot',
+    this.subdomain,
+    this.url,
+    this.docroot,
+    this.dbName,
+    this.dbUser,
+    this.dbConfigured = false,
+    this.webPortEnabled = false,
+    this.webPort,
+    this.containerPort = 5000,
+    this.webUrl,
+    this.webDomainPending = false,
   });
 
   final String id;
@@ -43,6 +55,30 @@ class BotInfo {
   /// When an expired-suspended server will be deleted
   /// (expiry + 2 days), backend timestamp string.
   final String? deleteAt;
+
+  /// 'bot' | 'website'. Websites reuse this model so plan,
+  /// expiry, suspend and renew UI stay identical.
+  final String kind;
+  final String? subdomain;
+  final String? url;
+  final String? docroot;
+  final String? dbName;
+  final String? dbUser;
+  final bool dbConfigured;
+
+  /// Flask/FastAPI web port (bots only). [webPort] is the allocated
+  /// host port, [containerPort] the port the app listens on inside
+  /// the container (default 5000), [webUrl] the public URL when the
+  /// domain/proxy is live. [webDomainPending] means the port is on
+  /// but the public domain is not set up yet — show no fake URL.
+  /// All default safely when an older backend sends none of them.
+  final bool webPortEnabled;
+  final int? webPort;
+  final int containerPort;
+  final String? webUrl;
+  final bool webDomainPending;
+
+  bool get isWebsite => kind == 'website';
 
   bool get isRunning => status == 'running';
   bool get isSuspended => status.toLowerCase().contains('suspend');
@@ -130,6 +166,8 @@ class BotInfo {
     return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
+  static const Object _unset = Object();
+
   BotInfo copyWith({
     String? status,
     int? ramUsedMb,
@@ -140,6 +178,11 @@ class BotInfo {
     String? expiresAt,
     String? suspendReason,
     String? deleteAt,
+    bool? webPortEnabled,
+    Object? webPort = _unset,
+    int? containerPort,
+    Object? webUrl = _unset,
+    bool? webDomainPending,
   }) =>
       BotInfo(
         id: id,
@@ -158,6 +201,19 @@ class BotInfo {
         startupFile: startupFile ?? this.startupFile,
         suspendReason: suspendReason ?? this.suspendReason,
         deleteAt: deleteAt ?? this.deleteAt,
+        kind: kind,
+        subdomain: subdomain,
+        url: url,
+        docroot: docroot,
+        dbName: dbName,
+        dbUser: dbUser,
+        dbConfigured: dbConfigured,
+        webPortEnabled: webPortEnabled ?? this.webPortEnabled,
+        webPort:
+            identical(webPort, _unset) ? this.webPort : webPort as int?,
+        containerPort: containerPort ?? this.containerPort,
+        webUrl: identical(webUrl, _unset) ? this.webUrl : webUrl as String?,
+        webDomainPending: webDomainPending ?? this.webDomainPending,
       );
 
   factory BotInfo.fromJson(Map<String, dynamic> j) => BotInfo(
@@ -176,6 +232,20 @@ class BotInfo {
         startupFile: '${j['startup_file'] ?? 'main.py'}',
         suspendReason: j['suspend_reason'] as String?,
         deleteAt: j['delete_at'] as String?,
+        kind: '${j['kind'] ?? 'bot'}',
+        subdomain: j['subdomain'] as String?,
+        url: j['url'] as String?,
+        docroot: j['docroot'] as String?,
+        dbName: j['db_name'] as String?,
+        dbUser: j['db_user'] as String?,
+        dbConfigured: j['db_configured'] == true,
+        webPortEnabled: j['web_port_enabled'] == true,
+        webPort: (j['web_port'] as num?)?.toInt(),
+        containerPort: (j['container_port'] as num?)?.toInt() ?? 5000,
+        webUrl: (j['web_url'] as String?)?.trim().isEmpty ?? true
+            ? null
+            : (j['web_url'] as String).trim(),
+        webDomainPending: j['web_domain_pending'] == true,
       );
 
   static const List<BotInfo> demoBots = [

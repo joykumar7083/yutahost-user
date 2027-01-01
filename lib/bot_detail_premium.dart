@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
 import 'features.dart';
@@ -36,7 +37,7 @@ class BotDetailPremiumScreen extends StatefulWidget {
 enum BotDetailTab { console, files, startup, env, tools, support }
 
 class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
-  static const _terminalBg = Color(0xFF0B1220);
+  static const _terminalBg = Color(0xFF17182B);
   static const _terminalBorder = Color(0xFF1F2937);
   static const _terminalText = Color(0xFFE2E8F0);
 
@@ -51,6 +52,9 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
   bool _suspendedShown = false;
   bool _renewBusy = false;
   bool _autoBusy = false;
+  bool _webBusy = false;
+  String? _webError;
+  late final TextEditingController _webPortController;
   LiveLogStream? _live;
   StreamSubscription<String>? _lineSub;
   StreamSubscription<RealtimeEvent>? _eventsSub;
@@ -70,6 +74,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
   @override
   void initState() {
     super.initState();
+    _webPortController =
+        TextEditingController(text: '${widget.bot.containerPort}');
     _live = LiveLogStream(() => widget.session.api, _bot.id);
     _lineSub = _live!.lines.listen(_appendLine);
     _live!.start();
@@ -121,6 +127,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     _eventsSub?.cancel();
     _live?.dispose();
     _logScroll.dispose();
+    _webPortController.dispose();
     super.dispose();
   }
 
@@ -158,7 +165,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     showPremiumDialog(
       context,
       icon: Icons.timer_off_outlined,
-      color: const Color(0xFFEA580C),
+      color: const Color(0xFFC77400),
       title: 'Server expired',
       message:
           '"${_bot.name}" expired and is suspended. Renew within '
@@ -309,19 +316,19 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
         backgroundColor: AppColors.card,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(26),
           side: const BorderSide(color: AppColors.cardBorder),
         ),
         icon: Container(
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: const Color(0xFFFFF7ED),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFFED7AA)),
+            color: const Color(0xFFFFF3E0),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFFFE0B8)),
           ),
           child: const Icon(Icons.folder_off_outlined,
-              color: Color(0xFFEA580C), size: 24),
+              color: Color(0xFFC77400), size: 24),
         ),
         title: const Text('Startup file missing',
             textAlign: TextAlign.center),
@@ -389,7 +396,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     final color = _isAdminSuspended
         ? AppColors.red
         : _isExpiredSuspended
-            ? const Color(0xFFEA580C)
+            ? const Color(0xFFC77400)
             : statusColor(_bot.status);
     final statusLabel = _isExpiredSuspended
         ? 'Expired'
@@ -487,8 +494,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     final shortId = _bot.id.length > 8 ? _bot.id.substring(0, 8) : _bot.id;
     return Container(
       width: double.infinity,
-      color: AppColors.card,
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -544,7 +550,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                       : '${_bot.planName} · ${_bot.expiryCountdown}',
                   style: TextStyle(
                     color: _isExpiredSuspended
-                        ? const Color(0xFFEA580C)
+                        ? const Color(0xFFC77400)
                         : AppColors.muted,
                     fontSize: 12,
                     fontWeight: _isExpiredSuspended
@@ -633,32 +639,26 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
   }) {
     final busy = _busyAction == action;
     final bg = !enabled
-        ? const Color(0xFFF2F4F7)
+        ? const Color(0xFFF0F1F8)
         : primary
-            ? AppColors.blue
+            ? AppColors.greenSoft
             : danger
-                ? const Color(0xFFFEF2F2)
-                : AppColors.card;
+                ? AppColors.redSoft
+                : AppColors.bg2;
     final fg = !enabled
-        ? const Color(0xFF9CA3AF)
+        ? const Color(0xFF9A9EC0)
         : primary
-            ? Colors.white
+            ? AppColors.green
             : danger
                 ? AppColors.red
-                : AppColors.text;
-    final border = !enabled
-        ? const Color(0xFFE5E7EB)
-        : primary
-            ? AppColors.blue
-            : danger
-                ? const Color(0xFFFECACA)
-                : AppColors.cardBorder;
+                : AppColors.blue;
+    final border = Colors.transparent;
 
     return Material(
       color: bg,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(16),
         onTap: (busy || (_busyAction != null))
             ? null
             : enabled
@@ -667,9 +667,9 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                     ? _showSuspendedOnce
                     : null,
         child: Container(
-          height: 40,
+          height: 48,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: border),
           ),
           child: Row(
@@ -691,8 +691,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                 label,
                 style: TextStyle(
                   color: fg,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ],
@@ -708,60 +708,60 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
       (BotDetailTab.files, 'Files', Icons.folder_outlined),
       (BotDetailTab.startup, 'Startup', Icons.bolt_outlined),
       (BotDetailTab.env, 'Env', Icons.tune_rounded),
-      (BotDetailTab.tools, 'Backups & Tools', Icons.archive_outlined),
+      (BotDetailTab.tools, 'More', Icons.more_horiz_rounded),
       (BotDetailTab.support, 'Support', Icons.support_agent_outlined),
     ];
-    return Container(
-      height: 46,
-      decoration: const BoxDecoration(
-        color: AppColors.card,
-        border: Border(
-          top: BorderSide(color: Color(0xFFEEF0F3)),
-          bottom: BorderSide(color: AppColors.cardBorder),
-        ),
-      ),
+    return SizedBox(
+      height: 52,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
         children: [
           for (final item in items)
-            InkWell(
-              onTap: () => setState(() => _tab = item.$1),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(
-                      color: _tab == item.$1
-                          ? AppColors.blue
-                          : Colors.transparent,
-                      width: 2,
-                    ),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: InkWell(
+                onTap: () => setState(() => _tab = item.$1),
+                borderRadius: BorderRadius.circular(999),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  curve: springCurve,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: _tab == item.$1 ? AppColors.text : AppColors.card,
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: _tab == item.$1
+                        ? [
+                            BoxShadow(
+                              color: AppColors.text.withValues(alpha: 0.25),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ]
+                        : AppColors.softShadow,
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      item.$3,
-                      size: 16,
-                      color:
-                          _tab == item.$1 ? AppColors.blue : AppColors.muted,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      item.$2,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: _tab == item.$1
-                            ? FontWeight.w600
-                            : FontWeight.w500,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        item.$3,
+                        size: 16,
                         color:
-                            _tab == item.$1 ? AppColors.blue : AppColors.muted,
+                            _tab == item.$1 ? Colors.white : AppColors.muted,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Text(
+                        item.$2,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color:
+                              _tab == item.$1 ? Colors.white : AppColors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -769,7 +769,6 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
       ),
     );
   }
-
 
   /// Per-server renew card, shown ONLY on the Console tab (and
   /// never for an admin-suspended server, where renew is blocked;
@@ -787,15 +786,15 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     final barColor = (expired || (daysLeft != null && daysLeft < 2))
         ? AppColors.red
         : (daysLeft != null && daysLeft <= 7)
-            ? const Color(0xFFEA580C)
+            ? const Color(0xFFC77400)
             : AppColors.green;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
-            color: expired ? const Color(0xFFFECACA) : AppColors.cardBorder),
+            color: expired ? const Color(0xFFFFD3DB) : AppColors.cardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -808,7 +807,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                 decoration: BoxDecoration(
                   color: (expired ? AppColors.red : AppColors.blue)
                       .withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Icon(Icons.schedule_outlined,
                     color: expired ? AppColors.red : AppColors.blue,
@@ -856,26 +855,20 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                   elevation: 0,
                   minimumSize: const Size(0, 44),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
+                      borderRadius: BorderRadius.circular(16)),
                 ),
               ),
             ],
           ),
           if (expiry != null && daysLeft != null) ...[
             const SizedBox(height: 14),
-            TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: 0, end: fraction),
-              duration: const Duration(milliseconds: 700),
-              curve: Curves.easeOutCubic,
-              builder: (context, value, _) => ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: value,
-                  minHeight: 6,
-                  color: barColor,
-                  backgroundColor: const Color(0xFFEEF0F3),
-                ),
-              ),
+            SoftBar(
+              fraction: fraction,
+              colors: expired || (daysLeft != null && daysLeft < 2)
+                  ? const [AppColors.red, Color(0xFFFF8FA3)]
+                  : (daysLeft != null && daysLeft <= 7)
+                      ? const [Color(0xFFFF9A5C), Color(0xFFFFC46B)]
+                      : const [Color(0xFF2FD08C), Color(0xFF7BE3B0)],
             ),
             const SizedBox(height: 7),
             Row(
@@ -911,9 +904,9 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF7ED),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFFED7AA)),
+        color: const Color(0xFFFFF3E0),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFFFE0B8)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -925,12 +918,12 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                 height: 38,
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFFED7AA)),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFFFE0B8)),
                 ),
                 child: const Icon(
                   Icons.timer_off_outlined,
-                  color: Color(0xFFEA580C),
+                  color: Color(0xFFC77400),
                   size: 20,
                 ),
               ),
@@ -941,7 +934,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 15.5,
-                    color: Color(0xFF7C2D12),
+                    color: Color(0xFF8A4E0E),
                   ),
                 ),
               ),
@@ -953,7 +946,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
             'will be deleted. Your files are kept until then, and '
             'renewing restores the server right away.',
             style: const TextStyle(
-              color: Color(0xFF9A3412),
+              color: Color(0xFF9A5A12),
               fontSize: 13,
               height: 1.45,
             ),
@@ -974,12 +967,12 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                       : const Icon(Icons.autorenew_rounded, size: 17),
                   label: const Text('Renew now'),
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFEA580C),
+                    backgroundColor: const Color(0xFFC77400),
                     foregroundColor: Colors.white,
                     elevation: 0,
                     minimumSize: const Size.fromHeight(46),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                        borderRadius: BorderRadius.circular(16)),
                   ),
                 ),
               ),
@@ -996,7 +989,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 46),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
+                      borderRadius: BorderRadius.circular(16)),
                 ),
               ),
             ],
@@ -1250,10 +1243,10 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFFFBEB),
-                          borderRadius: BorderRadius.circular(10),
+                          color: const Color(0xFFFFF3E0),
+                          borderRadius: BorderRadius.circular(16),
                           border:
-                              Border.all(color: const Color(0xFFFDE68A)),
+                              Border.all(color: const Color(0xFFFFE0B8)),
                         ),
                         child: const Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1289,7 +1282,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                               minimumSize: const Size.fromHeight(50),
                               shape: RoundedRectangleBorder(
                                   borderRadius:
-                                      BorderRadius.circular(12)),
+                                      BorderRadius.circular(16)),
                             ),
                             child: const Text('Cancel'),
                           ),
@@ -1318,7 +1311,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                               minimumSize: const Size.fromHeight(50),
                               shape: RoundedRectangleBorder(
                                   borderRadius:
-                                      BorderRadius.circular(12)),
+                                      BorderRadius.circular(16)),
                               textStyle: const TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700),
@@ -1348,8 +1341,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.cardBorder),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: AppColors.softShadow,
       ),
       child: SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -1358,7 +1351,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
           height: 42,
           decoration: BoxDecoration(
             color: AppColors.blue.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: const Icon(Icons.restart_alt_rounded,
               color: AppColors.blue, size: 21),
@@ -1420,13 +1413,330 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     }
   }
 
+
+  /// Flask/FastAPI web port card (More tab, bots only).
+  /// Enable/disable + container port, allocated host port, public
+  /// URL with copy/open, honest domain-pending state.
+  Widget _webPortCard() {
+    final enabled = _bot.webPortEnabled;
+    final url = (_bot.webUrl ?? '').trim();
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: AppColors.softShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const IconTile(icon: Icons.language_outlined),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Web port / Flask API',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15.5,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Give this bot a public web address for a '
+                      'Flask or FastAPI app.',
+                      style: TextStyle(
+                          color: AppColors.muted, fontSize: 12.5, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+              if (_webBusy)
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2.2),
+                )
+              else
+                Switch(
+                  value: enabled,
+                  onChanged: _isSuspended ? null : _setWebPortEnabled,
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _webPortController,
+            enabled: !_webBusy && !_isSuspended,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Container port',
+              hintText: '5000',
+              helperText: 'Your Flask app must listen on 0.0.0.0:\$PORT '
+                  '(this port). Default 5000.',
+              helperMaxLines: 2,
+              prefixIcon: Icon(Icons.settings_ethernet_outlined),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: (_webBusy || _isSuspended)
+                  ? null
+                  : () => _saveWebPort(enabled),
+              icon: const Icon(Icons.save_outlined, size: 17),
+              label: Text(enabled ? 'Save port' : 'Save port (stays off)'),
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Changing the container port needs a restart to take effect.',
+            style: TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+          if (_webError != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.redSoft,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.error_outline,
+                      color: AppColors.red, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _webError!,
+                      style: const TextStyle(
+                          color: AppColors.red, fontSize: 12.5, height: 1.4),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (enabled) ...[
+            const SizedBox(height: 14),
+            if (_bot.webPort != null)
+              _webInfoRow(
+                Icons.router_outlined,
+                'Allocated host port',
+                '${_bot.webPort}',
+              ),
+            if (url.isNotEmpty) ...[
+              _webInfoRow(Icons.link_outlined, 'Public URL', url),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _copy(url, 'web URL'),
+                      icon: const Icon(Icons.copy_outlined, size: 17),
+                      label: const Text('Copy URL'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => _openWebUrl(url),
+                      icon: const Icon(Icons.open_in_new_outlined, size: 17),
+                      label: const Text('Open'),
+                    ),
+                  ),
+                ],
+              ),
+            ] else if (_bot.webDomainPending) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.amberSoft,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.hourglass_top_outlined,
+                        color: AppColors.amber, size: 18),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Domain setup pending — the web port is on, '
+                        'but the public domain is not set up on the '
+                        'server yet, so there is no public URL yet.',
+                        style: TextStyle(
+                            color: AppColors.amber,
+                            fontSize: 12.5,
+                            height: 1.45),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ] else ...[
+              const Text(
+                'Web port is on. The public URL will appear here '
+                'once the server returns it.',
+                style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _webInfoRow(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: AppColors.blue),
+          const SizedBox(width: 8),
+          Text(
+            '$label: ',
+            style: const TextStyle(
+                color: AppColors.muted,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700),
+          ),
+          Expanded(
+            child: SelectableText(
+              value,
+              style: const TextStyle(
+                color: AppColors.text,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  int? _parsedContainerPort() {
+    final value = int.tryParse(_webPortController.text.trim());
+    if (value == null || value < 1024 || value > 65535) {
+      setState(() => _webError =
+          'Enter a container port between 1024 and 65535 (default 5000).');
+      return null;
+    }
+    return value;
+  }
+
+  Future<void> _setWebPortEnabled(bool value) => _saveWebPort(value);
+
+  Future<void> _saveWebPort(bool enabled) async {
+    final containerPort = _parsedContainerPort();
+    if (containerPort == null) return;
+    if (!widget.session.api.hasBackend) {
+      await showServerNotConnected(context);
+      return;
+    }
+    setState(() {
+      _webBusy = true;
+      _webError = null;
+    });
+    try {
+      final r = await widget.session.api.setBotWebPort(
+        _bot.id,
+        enabled: enabled,
+        containerPort: containerPort,
+      );
+      if (!mounted) return;
+      setState(() => _bot = _mergeWebPortResponse(r, enabled, containerPort));
+      _webPortController.text = '${_bot.containerPort}';
+      showMessage(
+        context,
+        enabled
+            ? 'Web port is ON. Restart the bot so it listens on the port.'
+            : 'Web port is OFF.',
+        type: ToastType.success,
+      );
+    } on ServerNotConnected {
+      if (mounted) await showServerNotConnected(context);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _webError = e.message);
+        showMessage(context, e.message, type: ToastType.error);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() =>
+            _webError = 'Could not update the web port. Try again.');
+        showMessage(context, 'Could not update the web port. Try again.',
+            type: ToastType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _webBusy = false);
+    }
+  }
+
+  /// Accept {"bot": {...}}, a flat bot, or flat web-port fields.
+  /// Missing fields keep the values we just asked for / already had,
+  /// so an older backend never wipes the card state.
+  BotInfo _mergeWebPortResponse(
+      Map<String, dynamic> r, bool enabled, int containerPort) {
+    final nested = r['bot'];
+    final m = nested is Map<String, dynamic> ? nested : r;
+    final hasWebFields = m.containsKey('web_port_enabled') ||
+        m.containsKey('web_port') ||
+        m.containsKey('container_port') ||
+        m.containsKey('web_url') ||
+        m.containsKey('web_domain_pending');
+    if (!hasWebFields) {
+      return _bot.copyWith(
+        webPortEnabled: enabled,
+        containerPort: containerPort,
+        webPort: enabled ? _bot.webPort : null,
+        webUrl: enabled ? _bot.webUrl : null,
+        webDomainPending: enabled ? _bot.webDomainPending : false,
+      );
+    }
+    final rawUrl = (m['web_url'] as String?)?.trim();
+    return _bot.copyWith(
+      webPortEnabled:
+          m['web_port_enabled'] is bool ? m['web_port_enabled'] as bool : enabled,
+      webPort: (m['web_port'] as num?)?.toInt(),
+      containerPort:
+          (m['container_port'] as num?)?.toInt() ?? containerPort,
+      webUrl: (rawUrl == null || rawUrl.isEmpty) ? null : rawUrl,
+      webDomainPending: m['web_domain_pending'] == true,
+    );
+  }
+
+  Future<void> _openWebUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) {
+      showMessage(context, 'That URL cannot be opened.',
+          type: ToastType.error);
+      return;
+    }
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      showMessage(context, 'Cannot open link.', type: ToastType.error);
+    }
+  }
+
   Widget _suspendedBanner() {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFFEF2F2),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFFECACA)),
+        color: const Color(0xFFFFEEF0),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFFFD3DB)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1438,8 +1748,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                 height: 38,
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFFECACA)),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFFFD3DB)),
                 ),
                 child: const Icon(
                   Icons.lock_outline_rounded,
@@ -1457,14 +1767,14 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 15,
-                        color: Color(0xFF7F1D1D),
+                        color: Color(0xFF9E2438),
                       ),
                     ),
                     Text(
                       'Console, power controls, and file edits are locked',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF991B1B),
+                        color: Color(0xFFC22E47),
                       ),
                     ),
                   ],
@@ -1477,7 +1787,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
             'Your server was suspended by the administrator or billing system. '
             'Your files and backups are preserved safely. Contact support to lift the suspension.',
             style: TextStyle(
-              color: Color(0xFF7F1D1D),
+              color: Color(0xFF9E2438),
               fontSize: 12.5,
               height: 1.45,
             ),
@@ -1498,7 +1808,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                 foregroundColor: Colors.white,
                 minimumSize: const Size.fromHeight(46),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
+                    borderRadius: BorderRadius.circular(16)),
               ),
             ),
           ),
@@ -1544,6 +1854,10 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
           children: [
             _autoStartCard(),
             const SizedBox(height: 14),
+            if (!_bot.isWebsite) ...[
+              _webPortCard(),
+              const SizedBox(height: 14),
+            ],
             _actionCard(
           icon: Icons.archive_outlined,
           title: 'Backups, Schedules & Billing',
@@ -1586,8 +1900,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
             padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 20),
             decoration: BoxDecoration(
               color: AppColors.card,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.cardBorder),
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: AppColors.softShadow,
             ),
             child: Column(
               children: [
@@ -1622,7 +1936,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
           Container(
             decoration: BoxDecoration(
               color: _terminalBg,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(24),
               border: Border.all(color: _terminalBorder),
             ),
             clipBehavior: Clip.antiAlias,
@@ -1643,7 +1957,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                         style: TextStyle(
                           fontFamily: 'monospace',
                           fontSize: 12,
-                          color: Color(0xFF93C5FD),
+                          color: Color(0xFF8FD8FF),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -1659,14 +1973,14 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                       ),
                       IconButton(
                         icon: const Icon(Icons.copy_rounded,
-                            size: 16, color: Color(0xFF9CA3AF)),
+                            size: 16, color: Color(0xFF9A9EC0)),
                         tooltip: 'Copy logs',
                         onPressed: () =>
                             _copy(_logLines.join('\n'), 'console logs'),
                       ),
                       IconButton(
                         icon: const Icon(Icons.refresh_rounded,
-                            size: 17, color: Color(0xFF9CA3AF)),
+                            size: 17, color: Color(0xFF9A9EC0)),
                         tooltip: 'Refresh logs',
                         onPressed: _logsLoading ? null : _refreshLogs,
                       ),
@@ -1680,7 +1994,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                   child: _logsLoading && _logLines.isEmpty
                       ? const Center(
                           child: CircularProgressIndicator(
-                            color: Color(0xFF60A5FA),
+                            color: Color(0xFF4FC3FF),
                             strokeWidth: 2.2,
                           ),
                         )
@@ -1750,8 +2064,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.cardBorder),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: AppColors.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1776,16 +2090,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
               color: AppColors.text,
             ),
           ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(99),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 4,
-              color: AppColors.blue,
-              backgroundColor: const Color(0xFFEEF0F3),
-            ),
-          ),
+          const SizedBox(height: 10),
+          SoftBar(fraction: progress, height: 6),
         ],
       ),
     );
@@ -1796,8 +2102,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.cardBorder),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: AppColors.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1839,8 +2145,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.cardBorder),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: AppColors.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1864,7 +2170,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: AppColors.bg,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: AppColors.cardBorder),
             ),
             child: Text(
@@ -1932,8 +2238,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.cardBorder),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: AppColors.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1944,7 +2250,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
             decoration: BoxDecoration(
               color: (disabled ? AppColors.muted : AppColors.blue)
                   .withValues(alpha: 0.09),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Icon(
               disabled ? Icons.lock_outline_rounded : icon,

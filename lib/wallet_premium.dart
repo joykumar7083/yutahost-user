@@ -142,9 +142,15 @@ class _WalletPremiumScreenState extends State<WalletPremiumScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.cardBorder),
+        gradient: AppColors.gradient,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.violet.withValues(alpha: 0.35),
+            blurRadius: 30,
+            offset: const Offset(0, 14),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -152,28 +158,30 @@ class _WalletPremiumScreenState extends State<WalletPremiumScreen> {
           Row(
             children: [
               Icon(Icons.account_balance_wallet_outlined,
-                  color: AppColors.muted, size: 18),
+                  color: Colors.white, size: 18),
               const SizedBox(width: 8),
               Text('Current balance',
                   style: TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 13)),
+                      color: Color(0xCCFFFFFF),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600)),
             ],
           ),
           const SizedBox(height: 8),
           Text(
             'BDT ${balance.toStringAsFixed(0)}',
             style: const TextStyle(
-                color: AppColors.text,
-                fontSize: 34,
+                color: Colors.white,
+                fontSize: 36,
                 fontWeight: FontWeight.w800,
+                letterSpacing: -0.8,
                 height: 1.1),
           ),
           const SizedBox(height: 10),
           Text(
             'Balance is credited only after the server confirms your payment.',
             style: TextStyle(
-                color: AppColors.muted,
+                color: Color(0xCCFFFFFF),
                 fontSize: 12,
                 height: 1.4),
           ),
@@ -186,16 +194,16 @@ class _WalletPremiumScreenState extends State<WalletPremiumScreen> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(24),
         onTap: () => setState(() => _amount.text = '$value'),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
           decoration: BoxDecoration(
-            color: selected ? AppColors.blue : AppColors.card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-                color: selected ? AppColors.blue : AppColors.cardBorder),
+            gradient: selected ? AppColors.gradient : null,
+            color: selected ? null : AppColors.card,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: AppColors.softShadow,
           ),
           child: Text(
             'BDT $value',
@@ -215,8 +223,8 @@ class _WalletPremiumScreenState extends State<WalletPremiumScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.cardBorder),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: AppColors.softShadow,
       ),
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,

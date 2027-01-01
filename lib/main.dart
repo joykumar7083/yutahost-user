@@ -13,6 +13,7 @@ import 'settings_premium.dart';
 import 'update.dart';
 import 'theme.dart';
 import 'wallet_premium.dart';
+import 'websites.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -125,7 +126,7 @@ class _SplashScreenState extends State<SplashScreen> {
               const FadeSlideIn(
                 child: Text('Bot Hosting',
                     style:
-                        TextStyle(fontSize: 30, fontWeight: FontWeight.w900)),
+                        TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
               ),
               const SizedBox(height: 6),
               const FadeSlideIn(
@@ -272,7 +273,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
                         color: AppColors.bg,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(24),
                         border: Border.all(color: AppColors.cardBorder),
                       ),
                       child: Row(
@@ -367,7 +368,7 @@ class _AuthScreenState extends State<AuthScreen> {
         padding: const EdgeInsets.symmetric(vertical: 11),
         decoration: BoxDecoration(
           gradient: selected ? AppColors.gradient : null,
-          borderRadius: BorderRadius.circular(11),
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Text(
           label,
@@ -422,12 +423,14 @@ class _HomeShellState extends State<HomeShell> {
     final pages = <Widget>[
       DashboardPremiumScreen(session: session, goTo: _goTo),
       BotsPremiumScreen(session: session, goTo: _goTo),
+      WebsitesScreen(session: session, goTo: _goTo),
       PlansPremiumScreen(session: session),
       WalletPremiumScreen(session: session),
       DeveloperPremiumScreen(session: session),
     ];
 
     return Scaffold(
+      extendBody: true,
       appBar: AppBar(
         title: Row(
           children: [
@@ -436,7 +439,7 @@ class _HomeShellState extends State<HomeShell> {
               height: 34,
               decoration: BoxDecoration(
                 gradient: AppColors.gradient,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(16),
               ),
               child: const Icon(Icons.smart_toy_outlined,
                   color: Colors.white, size: 19),
@@ -464,47 +467,29 @@ class _HomeShellState extends State<HomeShell> {
       body: PageBackground(
         child: IndexedStack(index: _tab, children: pages),
       ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.card,
-          border: Border(top: BorderSide(color: AppColors.cardBorder)),
-        ),
-        child: NavigationBar(
-          height: 66,
-          backgroundColor: Colors.transparent,
-          indicatorColor: AppColors.blue.withValues(alpha: 0.12),
-          selectedIndex: _tab,
-          onDestinationSelected: _goTo,
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home, color: AppColors.blue),
-              label: 'Home',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.smart_toy_outlined),
-              selectedIcon: Icon(Icons.smart_toy, color: AppColors.blue),
-              label: 'Bots',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.workspace_premium_outlined),
-              selectedIcon:
-                  Icon(Icons.workspace_premium, color: AppColors.blue),
-              label: 'Plans',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.account_balance_wallet_outlined),
-              selectedIcon:
-                  Icon(Icons.account_balance_wallet, color: AppColors.blue),
-              label: 'Wallet',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.code_outlined),
-              selectedIcon: Icon(Icons.code, color: AppColors.blue),
-              label: 'Developer',
-            ),
-          ],
+      // Floating glass pill nav (mockup): gradient bubble slides
+      // behind the selected tab. Tab order is fixed everywhere:
+      // 0 Home, 1 Bots, 2 Websites, 3 Plans, 4 Wallet, 5 Developer.
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+          child: FloatingPillNav(
+            index: _tab,
+            onTap: _goTo,
+            items: const [
+              NavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
+              NavItem(
+                  Icons.smart_toy_outlined, Icons.smart_toy_rounded, 'Bots'),
+              NavItem(
+                  Icons.language_outlined, Icons.language_rounded, 'Websites'),
+              NavItem(Icons.workspace_premium_outlined,
+                  Icons.workspace_premium_rounded, 'Plans'),
+              NavItem(Icons.account_balance_wallet_outlined,
+                  Icons.account_balance_wallet_rounded, 'Wallet'),
+              NavItem(Icons.code_outlined, Icons.code_rounded, 'Developer'),
+            ],
+          ),
         ),
       ),
     );

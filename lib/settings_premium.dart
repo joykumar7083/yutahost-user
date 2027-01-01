@@ -67,8 +67,8 @@ class _SettingsPremiumScreenState extends State<SettingsPremiumScreen> {
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 color: AppColors.card,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.cardBorder),
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: AppColors.softShadow,
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,7 +78,7 @@ class _SettingsPremiumScreenState extends State<SettingsPremiumScreen> {
                     height: 42,
                     decoration: BoxDecoration(
                       color: statusColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(24),
                     ),
                     child: Icon(
                       hasBackend
@@ -148,7 +148,7 @@ class _SettingsPremiumScreenState extends State<SettingsPremiumScreen> {
                 side: const BorderSide(color: AppColors.cardBorder),
                 minimumSize: const Size.fromHeight(50),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(24)),
               ),
             ),
             const SizedBox(height: 10),
@@ -166,7 +166,7 @@ class _SettingsPremiumScreenState extends State<SettingsPremiumScreen> {
                 side: const BorderSide(color: AppColors.cardBorder),
                 minimumSize: const Size.fromHeight(50),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(24)),
               ),
             ),
             AccountExtras(session: widget.session),

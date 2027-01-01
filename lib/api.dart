@@ -371,6 +371,49 @@ class ApiClient {
         bot is Map<String, dynamic> ? bot : body);
   }
 
+  // ---- Websites (PHP/Laravel web hosting) ---------------------------
+  Future<List<BotInfo>> listWebsites() async {
+    final body = await _get('/api/websites');
+    final list =
+        body is List ? body : (body['websites'] as List? ?? const []);
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(BotInfo.fromJson)
+        .toList();
+  }
+
+  /// Create a website by name only, on the account's active plan.
+  /// Returns the website plus the backend proxy setup message.
+  Future<({BotInfo site, String proxyMessage})> createWebsite(
+      String name) async {
+    final body = await postJson('/api/websites/create', {'name': name});
+    final site = body['website'];
+    return (
+      site: BotInfo.fromJson(
+          site is Map<String, dynamic> ? site : body),
+      proxyMessage: '${body['proxy_message'] ?? ''}',
+    );
+  }
+
+  Future<void> websiteAction(String siteId, String action) async {
+    await _post('/api/websites/$siteId/$action');
+  }
+
+  /// Enable/disable the Flask/FastAPI web port for a bot.
+  /// POST /api/bots/{id}/web-port {"enabled":bool,"container_port":int}
+  /// Returns the decoded body: either {"bot": {...}} or the bot /
+  /// web-port fields flat, depending on the backend build.
+  Future<Map<String, dynamic>> setBotWebPort(
+    String botId, {
+    required bool enabled,
+    required int containerPort,
+  }) {
+    return postJson('/api/bots/$botId/web-port', {
+      'enabled': enabled,
+      'container_port': containerPort,
+    });
+  }
+
   Future<void> botAction(String botId, String action) async {
     // action: start | stop | restart
     await _post('/api/bots/$botId/$action');

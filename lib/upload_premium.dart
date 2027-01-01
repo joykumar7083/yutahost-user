@@ -206,7 +206,7 @@ class _UploadBotPremiumScreenState extends State<UploadBotPremiumScreen> {
                 side: const BorderSide(color: AppColors.cardBorder),
                 minimumSize: const Size.fromHeight(50),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(24)),
               ),
             ),
           ],
@@ -250,7 +250,7 @@ class _UploadBotPremiumScreenState extends State<UploadBotPremiumScreen> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(28),
         onTap: _pickFile,
         child: Container(
           padding: const EdgeInsets.all(16),
@@ -258,7 +258,7 @@ class _UploadBotPremiumScreenState extends State<UploadBotPremiumScreen> {
             color: chosen
                 ? AppColors.blue.withValues(alpha: 0.05)
                 : AppColors.card,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(28),
             border: Border.all(
               color: chosen ? AppColors.blue : AppColors.cardBorder,
               width: chosen ? 1.5 : 1,
@@ -271,7 +271,7 @@ class _UploadBotPremiumScreenState extends State<UploadBotPremiumScreen> {
                 height: 46,
                 decoration: BoxDecoration(
                   color: AppColors.blue.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(24),
                 ),
                 child: Icon(
                   chosen
@@ -317,7 +317,7 @@ class _UploadBotPremiumScreenState extends State<UploadBotPremiumScreen> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(26),
         onTap: () => setState(() => _planId = plan.id),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
@@ -326,7 +326,7 @@ class _UploadBotPremiumScreenState extends State<UploadBotPremiumScreen> {
             color: selected
                 ? AppColors.blue.withValues(alpha: 0.05)
                 : AppColors.card,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(26),
             border: Border.all(
               color: selected ? AppColors.blue : AppColors.cardBorder,
               width: selected ? 1.5 : 1,

@@ -70,8 +70,8 @@ class _PlansPremiumScreenState extends State<PlansPremiumScreen> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: AppColors.card,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.cardBorder),
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: AppColors.softShadow,
           ),
           child: Row(
             children: [
@@ -123,8 +123,8 @@ class _PlansPremiumScreenState extends State<PlansPremiumScreen> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: AppColors.card,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.cardBorder),
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: AppColors.softShadow,
           ),
           child: const Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,22 +148,19 @@ class _PlansPremiumScreenState extends State<PlansPremiumScreen> {
   }
 
   Widget _planCard(BuildContext context, HostingPlan plan) {
+    final onGradient = plan.popular;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: plan.popular
-              ? AppColors.blue.withValues(alpha: 0.55)
-              : AppColors.cardBorder,
-          width: plan.popular ? 1.5 : 1,
-        ),
+        gradient: onGradient ? AppColors.gradient : null,
+        color: onGradient ? null : AppColors.card,
+        borderRadius: BorderRadius.circular(28),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.05),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            color: (onGradient ? AppColors.violet : AppColors.shadow)
+                .withValues(alpha: onGradient ? 0.35 : 0.08),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
           ),
         ],
       ),
@@ -175,10 +172,10 @@ class _PlansPremiumScreenState extends State<PlansPremiumScreen> {
               Expanded(
                 child: Text(
                   plan.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.text),
+                      color: onGradient ? Colors.white : AppColors.text),
                 ),
               ),
               if (plan.popular) _tag('Most popular'),
@@ -190,11 +187,11 @@ class _PlansPremiumScreenState extends State<PlansPremiumScreen> {
             children: [
               Text(
                 'BDT ${plan.priceBdt}',
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 30,
                     fontWeight: FontWeight.w800,
                     height: 1,
-                    color: AppColors.text),
+                    color: onGradient ? Colors.white : AppColors.text),
               ),
               const SizedBox(width: 4),
               const Padding(
@@ -207,11 +204,11 @@ class _PlansPremiumScreenState extends State<PlansPremiumScreen> {
           const SizedBox(height: 18),
           Row(
             children: [
-              _specTile(Icons.memory_outlined, '${plan.ramMb} MB', 'Memory'),
+              _specTile(Icons.memory_outlined, '${plan.ramMb} MB', 'Memory', onGradient: onGradient),
               const SizedBox(width: 8),
-              _specTile(Icons.speed_outlined, '${plan.cpu}', 'CPU'),
+              _specTile(Icons.speed_outlined, '${plan.cpu}', 'CPU', onGradient: onGradient),
               const SizedBox(width: 8),
-              _specTile(Icons.storage_outlined, '${plan.diskGb} GB', 'Disk'),
+              _specTile(Icons.storage_outlined, '${plan.diskGb} GB', 'Disk', onGradient: onGradient),
             ],
           ),
           const SizedBox(height: 16),
@@ -224,7 +221,8 @@ class _PlansPremiumScreenState extends State<PlansPremiumScreen> {
                   const Padding(
                     padding: EdgeInsets.only(top: 1),
                     child: Icon(Icons.check_circle_outline,
-                        size: 16, color: AppColors.green),
+                        size: 16,
+                        color: onGradient ? Colors.white : AppColors.green),
                   ),
                   const SizedBox(width: 9),
                   Expanded(
@@ -239,10 +237,22 @@ class _PlansPremiumScreenState extends State<PlansPremiumScreen> {
             ),
           const SizedBox(height: 14),
           if (plan.popular)
-            GradientButton(
-              label: 'Buy ${plan.name}',
-              icon: Icons.shopping_cart_outlined,
-              onPressed: () => _buy(context, plan),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => _buy(context, plan),
+                icon: const Icon(Icons.shopping_cart_outlined, size: 18),
+                label: Text('Buy ${plan.name}'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.blue,
+                  minimumSize: const Size.fromHeight(50),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                  textStyle: const TextStyle(
+                      fontSize: 14.5, fontWeight: FontWeight.w800),
+                ),
+              ),
             )
           else
             OutlinedButton.icon(
@@ -254,7 +264,7 @@ class _PlansPremiumScreenState extends State<PlansPremiumScreen> {
                 side: const BorderSide(color: AppColors.cardBorder),
                 minimumSize: const Size.fromHeight(50),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(24)),
               ),
             ),
         ],
@@ -354,42 +364,50 @@ class _PlansPremiumScreenState extends State<PlansPremiumScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.blue.withValues(alpha: 0.1),
+        color: Colors.white.withValues(alpha: 0.25),
         borderRadius: BorderRadius.circular(99),
       ),
       child: Text(
         text,
         style: const TextStyle(
-            color: AppColors.blue, fontSize: 11, fontWeight: FontWeight.w800),
+            color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
       ),
     );
   }
 
-  Widget _specTile(IconData icon, String value, String label) {
+  Widget _specTile(IconData icon, String value, String label,
+      {bool onGradient = false}) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
         decoration: BoxDecoration(
-          color: AppColors.bg,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.cardBorder),
+          color: onGradient
+              ? Colors.white.withValues(alpha: 0.2)
+              : AppColors.bg,
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 17, color: AppColors.blue),
+            Icon(icon,
+                size: 17,
+                color: onGradient ? Colors.white : AppColors.blue),
             const SizedBox(height: 8),
             Text(
               value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 14,
-                  color: AppColors.text),
+                  color: onGradient ? Colors.white : AppColors.text),
             ),
             Text(label,
-                style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                style: TextStyle(
+                    color: onGradient
+                        ? const Color(0xCCFFFFFF)
+                        : AppColors.muted,
+                    fontSize: 11)),
           ],
         ),
       ),

@@ -30,7 +30,7 @@ class ServerRow extends StatelessWidget {
   bool get _expiredSuspended => bot.isExpiredSuspended;
   bool get _crashed => bot.isCrashed;
 
-  static const _orange = Color(0xFFEA580C);
+  static const _orange = Color(0xFFC77400);
 
   @override
   Widget build(BuildContext context) {
@@ -52,38 +52,32 @@ class ServerRow extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(24),
         onTap: onTap,
         onLongPress: onLongPress,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
+          padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
           decoration: BoxDecoration(
             color: _adminSuspended
-                ? const Color(0xFFFEF2F2)
+                ? const Color(0xFFFFEEF0)
                 : _expiredSuspended
-                    ? const Color(0xFFFFF7ED)
+                    ? const Color(0xFFFFF3E0)
                     : selected
                         ? AppColors.blue.withValues(alpha: 0.05)
                         : AppColors.card,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(24),
             border: Border.all(
               color: _adminSuspended
-                  ? const Color(0xFFFECACA)
+                  ? const Color(0xFFFFD3DB)
                   : _expiredSuspended
-                      ? const Color(0xFFFED7AA)
+                      ? const Color(0xFFFFE0B8)
                       : selected
                           ? AppColors.blue
                           : AppColors.cardBorder,
               width: selected ? 1.5 : 1,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF0B1220).withValues(alpha: 0.03),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            boxShadow: AppColors.softShadow,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -112,34 +106,37 @@ class ServerRow extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                   ],
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: (_adminSuspended ||
-                                  _expiredSuspended ||
-                                  _crashed
-                              ? color
-                              : AppColors.blue)
-                          .withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
+                  if (_adminSuspended || _expiredSuspended || _crashed)
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Icon(
+                        _adminSuspended
+                            ? Icons.lock_outline_rounded
+                            : _expiredSuspended
+                                ? Icons.timer_off_outlined
+                                : Icons.error_outline_rounded,
+                        color: color,
+                        size: 22,
+                      ),
+                    )
+                  else
+                    IconTile(
+                      icon: bot.isWebsite
+                          ? Icons.language_outlined
+                          : Icons.smart_toy_outlined,
+                      gradient: bot.isWebsite
+                          ? const LinearGradient(
+                              colors: [Color(0xFF2FD08C), Color(0xFF7BE3B0)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            )
+                          : AppColors.gradient,
                     ),
-                    child: Icon(
-                      _adminSuspended
-                          ? Icons.lock_outline_rounded
-                          : _expiredSuspended
-                              ? Icons.timer_off_outlined
-                              : _crashed
-                                  ? Icons.error_outline_rounded
-                                  : Icons.terminal_outlined,
-                      color: _adminSuspended ||
-                              _expiredSuspended ||
-                              _crashed
-                          ? color
-                          : AppColors.blue,
-                      size: 22,
-                    ),
-                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -211,16 +208,8 @@ class ServerRow extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 7),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    value: ramFrac,
-                    minHeight: 5,
-                    backgroundColor: const Color(0xFFEEF0F3),
-                    color: AppColors.blue,
-                  ),
-                ),
+                const SizedBox(height: 9),
+                SoftBar(fraction: ramFrac),
               ],
             ],
           ),
@@ -236,28 +225,6 @@ class ServerRow extends StatelessWidget {
         : status.isEmpty
             ? 'Unknown'
             : status[0].toUpperCase() + status.substring(1);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-                color: color, fontSize: 11, fontWeight: FontWeight.w800),
-          ),
-        ],
-      ),
-    );
+    return StatusPill(label: label, color: color);
   }
 }

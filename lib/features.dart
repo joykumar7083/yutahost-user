@@ -105,11 +105,12 @@ Widget _tile(IconData icon, String title, String subtitle,
     VoidCallback? onTap) {
   return ListTile(
     contentPadding: EdgeInsets.zero,
-    leading: Icon(icon, color: AppColors.cyan),
+    leading: IconTile(icon: icon, size: 42),
     title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
     subtitle: Text(subtitle,
         style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
-    trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
+    trailing: const Icon(Icons.chevron_right_rounded,
+        color: Color(0xFFC3C7E2)),
     onTap: onTap,
   );
 }
@@ -153,26 +154,31 @@ class _AnnouncementBannerState extends State<AnnouncementBanner> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
         decoration: BoxDecoration(
-          color: AppColors.blue.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.cyan.withValues(alpha: 0.45)),
+          gradient: const LinearGradient(
+            colors: [Color(0xFFFFF3E0), Color(0xFFFFE9EC)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Icon(Icons.campaign_outlined,
-                color: AppColors.cyan, size: 20),
+                color: AppColors.amber, size: 20),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('${ann['title'] ?? 'Announcement'}',
-                      style: const TextStyle(fontWeight: FontWeight.w900)),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF7A4A12))),
                   const SizedBox(height: 3),
                   Text('${ann['body'] ?? ''}',
                       style: const TextStyle(
-                          color: AppColors.muted, height: 1.4)),
+                          color: Color(0xFF7A4A12), height: 1.4)),
                 ],
               ),
             ),
@@ -1215,7 +1221,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           color: m['sender'] == 'admin'
                               ? AppColors.card
                               : AppColors.blue.withValues(alpha: 0.35),
-                          borderRadius: BorderRadius.circular(15),
+                          borderRadius: BorderRadius.circular(24),
                           border:
                               Border.all(color: AppColors.cardBorder),
                         ),
@@ -1368,7 +1374,7 @@ Future<String?> showStartupPicker(
     builder: (context) => StatefulBuilder(
       builder: (context, setLocal) => AlertDialog(
         shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
         title: const Text('Startup file',
             style: TextStyle(fontWeight: FontWeight.w900)),
         content: Column(
@@ -1720,7 +1726,7 @@ class _BotToolsScreenState extends State<BotToolsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Icon(Icons.timer_off_outlined,
-                              color: Color(0xFFEA580C), size: 19),
+                              color: Color(0xFFC77400), size: 19),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -1728,7 +1734,7 @@ class _BotToolsScreenState extends State<BotToolsScreen> {
                               '${bot.deletionTimeLeft} or it will '
                               'be deleted.',
                               style: const TextStyle(
-                                  color: Color(0xFF9A3412),
+                                  color: Color(0xFF9A5A12),
                                   fontWeight: FontWeight.w600,
                                   height: 1.45),
                             ),
@@ -1946,7 +1952,7 @@ class _BotToolsScreenState extends State<BotToolsScreen> {
                     color: AppColors.red.withValues(alpha: 0.55)),
                 minimumSize: const Size.fromHeight(50),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(24)),
               ),
             ),
           ],
@@ -2205,7 +2211,9 @@ class _FileManagerViewState extends State<FileManagerView> {
           children: [
             ListTile(
               title: Text(path,
-                  style: const TextStyle(fontWeight: FontWeight.w900)),
+                  style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF7A4A12))),
               subtitle:
                   Text(isDir ? 'Folder' : _sizeLabel(e['size'])),
             ),
@@ -2388,7 +2396,7 @@ class _FileManagerViewState extends State<FileManagerView> {
   /// Icon + colour per file type so rows scan quickly.
   ({IconData icon, Color color}) _fileStyle(String name, bool isDir) {
     if (isDir) {
-      return (icon: Icons.folder_rounded, color: const Color(0xFFD97706));
+      return (icon: Icons.folder_rounded, color: const Color(0xFFC77400));
     }
     final n = name.toLowerCase();
     if (n == 'requirements.txt') {
@@ -2400,27 +2408,27 @@ class _FileManagerViewState extends State<FileManagerView> {
     if (n.endsWith('.zip') || n.endsWith('.tar') || n.endsWith('.gz')) {
       return (
         icon: Icons.folder_zip_outlined,
-        color: const Color(0xFF7C3AED)
+        color: const Color(0xFF6D5CFF)
       );
     }
     if (n.endsWith('.json')) {
       return (icon: Icons.data_object_outlined, color: AppColors.green);
     }
     if (n.endsWith('.txt') || n.endsWith('.md') || n.endsWith('.log')) {
-      return (icon: Icons.article_outlined, color: const Color(0xFF475569));
+      return (icon: Icons.article_outlined, color: const Color(0xFF555A7D));
     }
     if (n.endsWith('.js') || n.endsWith('.ts')) {
       return (icon: Icons.javascript_outlined, color: AppColors.amber);
     }
     if (n.endsWith('.html') || n.endsWith('.css')) {
-      return (icon: Icons.html_outlined, color: const Color(0xFFEA580C));
+      return (icon: Icons.html_outlined, color: const Color(0xFFC77400));
     }
     if (n.endsWith('.png') ||
         n.endsWith('.jpg') ||
         n.endsWith('.jpeg') ||
         n.endsWith('.gif') ||
         n.endsWith('.webp')) {
-      return (icon: Icons.image_outlined, color: const Color(0xFFDB2777));
+      return (icon: Icons.image_outlined, color: const Color(0xFFFF6B9D));
     }
     if (n.endsWith('.mp3') || n.endsWith('.wav') || n.endsWith('.ogg')) {
       return (icon: Icons.audiotrack_outlined, color: AppColors.cyan);
@@ -2429,7 +2437,7 @@ class _FileManagerViewState extends State<FileManagerView> {
       return (icon: Icons.movie_outlined, color: AppColors.cyan);
     }
     if (n.endsWith('.db') || n.endsWith('.sqlite') || n.endsWith('.sqlite3')) {
-      return (icon: Icons.storage_outlined, color: const Color(0xFF475569));
+      return (icon: Icons.storage_outlined, color: const Color(0xFF555A7D));
     }
     if (n == '.env' ||
         n.endsWith('.env') ||
@@ -2438,10 +2446,10 @@ class _FileManagerViewState extends State<FileManagerView> {
         n.endsWith('.toml') ||
         n.endsWith('.yaml') ||
         n.endsWith('.yml')) {
-      return (icon: Icons.tune_rounded, color: const Color(0xFF475569));
+      return (icon: Icons.tune_rounded, color: const Color(0xFF555A7D));
     }
     if (n.endsWith('.sh')) {
-      return (icon: Icons.terminal_rounded, color: const Color(0xFF0F172A));
+      return (icon: Icons.terminal_rounded, color: const Color(0xFF5050A0));
     }
     return (icon: Icons.description_outlined, color: AppColors.muted);
   }
@@ -2486,7 +2494,7 @@ class _FileManagerViewState extends State<FileManagerView> {
         textStyle:
             const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
         shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     );
   }
@@ -2629,7 +2637,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                                             color: style.color
                                                 .withValues(alpha: 0.1),
                                             borderRadius:
-                                                BorderRadius.circular(10),
+                                                BorderRadius.circular(16),
                                           ),
                                           child: Icon(style.icon,
                                               color: style.color, size: 20),
@@ -2757,7 +2765,7 @@ class _FileManagerViewState extends State<FileManagerView> {
               height: 54,
               decoration: BoxDecoration(
                 color: AppColors.blue.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(24),
               ),
               child: const Icon(Icons.folder_open_outlined,
                   size: 27, color: AppColors.blue),
@@ -2789,7 +2797,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                     foregroundColor: Colors.white,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
+                        borderRadius: BorderRadius.circular(16)),
                   ),
                 ),
                 const SizedBox(width: 10),
