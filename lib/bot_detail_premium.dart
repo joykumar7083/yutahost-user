@@ -864,9 +864,9 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
             const SizedBox(height: 14),
             SoftBar(
               fraction: fraction,
-              colors: expired || (daysLeft != null && daysLeft < 2)
+              colors: expired || daysLeft < 2
                   ? const [AppColors.red, Color(0xFFFF8FA3)]
-                  : (daysLeft != null && daysLeft <= 7)
+                  : daysLeft <= 7
                       ? const [Color(0xFFFF9A5C), Color(0xFFFFC46B)]
                       : const [Color(0xFF2FD08C), Color(0xFF7BE3B0)],
             ),

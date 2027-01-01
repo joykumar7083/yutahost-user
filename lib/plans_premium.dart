@@ -218,8 +218,8 @@ class _PlansPremiumScreenState extends State<PlansPremiumScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 1),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
                     child: Icon(Icons.check_circle_outline,
                         size: 16,
                         color: onGradient ? Colors.white : AppColors.green),

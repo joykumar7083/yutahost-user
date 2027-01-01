@@ -589,13 +589,6 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
         color: AppColors.card,
         borderRadius: BorderRadius.circular(28),
         boxShadow: AppColors.softShadow,
-        boxShadow: [
-          BoxShadow(
-            color: _navy.withValues(alpha: 0.12),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
