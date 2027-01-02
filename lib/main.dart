@@ -9,7 +9,6 @@ import 'config.dart';
 import 'dashboard_premium.dart';
 import 'developer_premium.dart';
 import 'email_verify.dart';
-import 'models.dart';
 import 'notifications.dart';
 import 'plans_premium.dart';
 import 'push.dart';
