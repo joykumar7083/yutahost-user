@@ -41,6 +41,54 @@ class NotificationTarget {
   bool get isTabTarget =>
       screen == 'wallet' || screen == 'plans' || screen == 'home';
 
+  /// Targets that must reveal the shell first: the tab targets,
+  /// plus notifications, which is pushed fresh on top of the
+  /// shell instead of stacking over a detail/settings screen.
+  bool get isRootTarget => isTabTarget || screen == 'notifications';
+
+  /// Parse a yutahost:// deep link into a target, or null when
+  /// the link is not one of the supported shapes:
+  /// yutahost://home, yutahost://wallet,
+  /// yutahost://notifications, yutahost://server/{id}.
+  /// A server link reuses the push 'bot' target, so it fetches
+  /// and opens the same detail screen a push tap opens (and
+  /// falls back to the Bots tab when the id is not found).
+  static NotificationTarget? fromDeepLink(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null || uri.scheme.toLowerCase() != 'yutahost') {
+      return null;
+    }
+    // yutahost://wallet puts the route in the host;
+    // yutahost:///wallet puts it in the path. Accept both, and
+    // ignore empty segments so a trailing slash still works.
+    final segments = <String>[
+      if (uri.host.isNotEmpty) uri.host,
+      ...uri.pathSegments.where((segment) => segment.isNotEmpty),
+    ];
+    if (segments.isEmpty) return null;
+    final route = segments.first.toLowerCase();
+    if (segments.length == 1) {
+      switch (route) {
+        case 'home':
+          return const NotificationTarget(screen: 'home');
+        case 'wallet':
+          return const NotificationTarget(screen: 'wallet');
+        case 'notifications':
+          return const NotificationTarget(screen: 'notifications');
+        default:
+          return null;
+      }
+    }
+    if (segments.length == 2 && route == 'server') {
+      // Keep the id exactly as given; ids are case-sensitive.
+      final id = segments[1].trim();
+      if (id.isNotEmpty) {
+        return NotificationTarget(screen: 'bot', botId: id);
+      }
+    }
+    return null;
+  }
+
   factory NotificationTarget.fromData(Map<String, dynamic> data) {
     String? clean(Object? value) {
       if (value == null) return null;

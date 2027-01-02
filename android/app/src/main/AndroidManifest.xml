@@ -21,9 +21,25 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- Deep links are handled by MainActivity over the
+                 yutahost/deep_links channel (lib/deep_links.dart),
+                 so Flutter's built-in route deep linking stays off
+                 and cannot also consume the same intent. -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"
+              />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- yutahost://home, yutahost://wallet,
+                 yutahost://notifications, yutahost://server/{id} -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="yutahost"/>
             </intent-filter>
         </activity>
         <meta-data

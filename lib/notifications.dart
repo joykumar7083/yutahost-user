@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'api.dart';
@@ -53,9 +55,14 @@ class NotificationCenter {
 /// Navigate to a notification target.
 /// Tab order is fixed: 0 Home, 1 Bots, 2 Websites, 3 Plans,
 /// 4 Wallet, 5 Developer.
-/// Returns true when a route was pushed (bot / ticket detail);
-/// false when it only switched tabs (home / wallet / plans, or a
-/// bot that could not be found, which lands on the Bots tab).
+/// Returns true when a route was pushed (bot / ticket detail,
+/// notifications); false when it only switched tabs (home /
+/// wallet / plans, or a bot that could not be found, which
+/// lands on the Bots tab).
+/// Pushed routes are not awaited: the returned future completes
+/// once navigation has started, so a deep link queued while a
+/// detail screen is open is handled right away instead of
+/// waiting for that screen to be popped.
 Future<bool> openNotificationTarget(
   BuildContext context, {
   required Session session,
@@ -77,12 +84,12 @@ Future<bool> openNotificationTarget(
             }
           }
           if (match != null && context.mounted) {
-            await Navigator.of(context).push(
+            unawaited(Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => BotDetailPremiumScreen(
                     session: session, bot: match!),
               ),
-            );
+            ));
             return true;
           }
         } catch (_) {
@@ -94,13 +101,28 @@ Future<bool> openNotificationTarget(
     case 'ticket':
       final id = int.tryParse(ticketId ?? '');
       if (!context.mounted) return false;
-      await Navigator.of(context).push(
+      unawaited(Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => id != null
               ? TicketDetailScreen(session: session, ticketId: id)
               : TicketsScreen(session: session),
         ),
-      );
+      ));
+      return true;
+    case 'notifications':
+      if (!context.mounted) return false;
+      unawaited(Navigator.of(context)
+          .push(
+            MaterialPageRoute(
+              builder: (_) =>
+                  NotificationsScreen(session: session, goTo: goTo),
+            ),
+          )
+          .then((_) {
+        // Reconcile the badge after reads/deletes inside, same
+        // as opening it from the Home bell.
+        unawaited(NotificationCenter.refresh(session.api));
+      }));
       return true;
     case 'wallet':
       goTo(4);

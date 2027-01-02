@@ -7,6 +7,7 @@ import 'api.dart';
 import 'bots_premium.dart';
 import 'config.dart';
 import 'dashboard_premium.dart';
+import 'deep_links.dart';
 import 'developer_premium.dart';
 import 'email_verify.dart';
 import 'notifications.dart';
@@ -32,6 +33,11 @@ Future<void> main() async {
   // no-op when this build has no google-services.json, and it
   // never requests permission before login.
   await PushService.instance.initEarly();
+  // yutahost:// deep links queue onto the same pending target
+  // as push taps; HomeShell consumes it after login. Started
+  // after push so the link that launched the app wins over a
+  // stale initial push message.
+  await DeepLinkService.instance.initEarly();
   runApp(BotHostingApp(config: config));
 }
 
@@ -457,9 +463,11 @@ class _HomeShellState extends State<HomeShell>
           .then((_) => NotificationCenter.refresh(widget.session.api))
           .catchError((Object _) {});
     }
-    if (target.isTabTarget) {
-      // Reveal the tab: close any pushed screen (settings,
-      // notifications, detail) sitting above the shell.
+    if (target.isRootTarget) {
+      // Reveal the shell: close any pushed screen (settings,
+      // notifications, detail) sitting above it, so a tab
+      // switch is visible and notifications opens fresh
+      // instead of stacking a second copy.
       Navigator.of(context).popUntil((route) => route.isFirst);
     }
     openNotificationTarget(
