@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'bot_detail_premium.dart';
 import 'create_server.dart';
+import 'email_verify.dart';
 import 'features.dart';
 import 'models.dart';
 import 'realtime.dart';
@@ -119,6 +120,16 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
         children: [
           FadeSlideIn(child: _header(user.name)),
           const SizedBox(height: 16),
+          if (user.emailRequired) ...[
+            FadeSlideIn(
+              delayMs: 20,
+              child: EmailVerifyBanner(
+                session: widget.session,
+                onVerified: () => _load(silent: true),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
           AnnouncementBanner(session: widget.session),
           if (suspendedBots.isNotEmpty) ...[
             FadeSlideIn(

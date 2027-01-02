@@ -6,6 +6,7 @@ import 'bots_premium.dart';
 import 'config.dart';
 import 'dashboard_premium.dart';
 import 'developer_premium.dart';
+import 'email_verify.dart';
 import 'models.dart';
 import 'plans_premium.dart';
 import 'screens.dart';
@@ -215,6 +216,18 @@ class _AuthScreenState extends State<AuthScreen> {
               referralCode: _referral.text.trim());
       if (!mounted) return;
       final session = Session(config: _config, user: user)..api = api;
+      if (!_isLogin && user.emailRequired) {
+        // Register already sent a code. Verify now, or skip and
+        // land on home with the banner (buy/create restricted
+        // until verified, existing servers keep working).
+        await openVerifyEmail(
+          context,
+          session: session,
+          allowSkip: true,
+          codeAlreadySent: true,
+        );
+        if (!mounted) return;
+      }
       _enter(session);
     } on ServerNotConnected {
       if (mounted) await showServerNotConnected(context);

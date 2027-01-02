@@ -138,7 +138,7 @@ class DeveloperPremiumScreen extends StatelessWidget {
               SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'YutaHost v1.8.0. Running a real bot needs the hosting '
+                  'YutaHost v1.9.0. Running a real bot needs the hosting '
                   'backend on a server you control. For payment help, message '
                   'on Telegram with your order ID.',
                   style: TextStyle(

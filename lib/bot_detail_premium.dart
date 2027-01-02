@@ -580,12 +580,43 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                 ),
               ),
               const SizedBox(width: 10),
-              Text(
-                'Entrypoint: ${_bot.startupFile}',
-                style: const TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 11.5,
-                  color: AppColors.muted,
+              Flexible(
+                child: Text(
+                  'Entrypoint: ${_bot.startupFile}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 11.5,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Row(
+            children: [
+              Icon(
+                _bot.isWebsite
+                    ? Icons.language_outlined
+                    : _bot.isFlaskApi
+                        ? Icons.api_outlined
+                        : Icons.smart_toy_outlined,
+                size: 14,
+                color: AppColors.blue,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  _categoryHeaderLine,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.muted,
+                  ),
                 ),
               ),
             ],
@@ -1414,6 +1445,153 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
   }
 
 
+  /// Header line: category + egg, plus allocated port and the
+  /// public URL / domain-pending state for Flask API servers.
+  String get _categoryHeaderLine {
+    final base = '${_bot.categoryLabel} · ${_bot.eggLabel}';
+    if (!_bot.isFlaskApi) return base;
+    final url = (_bot.webUrl ?? '').trim();
+    final parts = <String>[base];
+    if (_bot.webPort != null) parts.add('Port ${_bot.webPort}');
+    if (url.isNotEmpty) {
+      parts.add(url);
+    } else if (_bot.webDomainPending) {
+      parts.add('Domain setup pending');
+    }
+    return parts.join(' · ');
+  }
+
+  /// Category/egg card (More tab): what this server is, its
+  /// startup hint, and for Flask API servers the allocated port
+  /// plus public URL or honest domain-pending state. Shown even
+  /// when the web port toggle is off, if a port was allocated.
+  Widget _categoryCard() {
+    final url = (_bot.webUrl ?? '').trim();
+    final hint = _bot.isWebsite
+        ? 'PHP / Laravel website'
+        : _bot.egg == 'flask'
+            ? 'Startup file app.py, listens on port 5000'
+            : _bot.egg == 'fastapi'
+                ? 'Startup file main.py, listens on port 8000'
+                : 'Startup file main.py, no web port';
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: AppColors.softShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              IconTile(
+                icon: _bot.isWebsite
+                    ? Icons.language_outlined
+                    : _bot.isFlaskApi
+                        ? Icons.api_outlined
+                        : Icons.smart_toy_outlined,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${_bot.categoryLabel} · ${_bot.eggLabel}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15.5,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hint,
+                      style: const TextStyle(
+                          color: AppColors.muted, fontSize: 12.5, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_bot.isFlaskApi) ...[
+            const SizedBox(height: 14),
+            if (_bot.webPort != null)
+              _webInfoRow(
+                Icons.router_outlined,
+                'Allocated host port',
+                '${_bot.webPort}',
+              ),
+            _webInfoRow(
+              Icons.settings_ethernet_outlined,
+              'Container port',
+              '${_bot.containerPort}',
+            ),
+            if (url.isNotEmpty) ...[
+              _webInfoRow(Icons.link_outlined, 'Public URL', url),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _copy(url, 'web URL'),
+                      icon: const Icon(Icons.copy_outlined, size: 17),
+                      label: const Text('Copy URL'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => _openWebUrl(url),
+                      icon: const Icon(Icons.open_in_new_outlined, size: 17),
+                      label: const Text('Open'),
+                    ),
+                  ),
+                ],
+              ),
+            ] else if (_bot.webDomainPending)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.amberSoft,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.hourglass_top_outlined,
+                        color: AppColors.amber, size: 18),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Domain setup pending — no public URL yet. '
+                        'The allocated port above is reserved for '
+                        'this server.',
+                        style: TextStyle(
+                            color: AppColors.amber,
+                            fontSize: 12.5,
+                            height: 1.45),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              const Text(
+                'No public URL yet. It will appear here once the '
+                'server returns it.',
+                style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
   /// Flask/FastAPI web port card (More tab, bots only).
   /// Enable/disable + container port, allocated host port, public
   /// URL with copy/open, honest domain-pending state.
@@ -1852,6 +2030,8 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _categoryCard(),
+            const SizedBox(height: 14),
             _autoStartCard(),
             const SizedBox(height: 14),
             if (!_bot.isWebsite) ...[

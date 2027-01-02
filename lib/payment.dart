@@ -251,12 +251,28 @@ class PaymentResultPage extends StatefulWidget {
     this.realtime,
     required this.orderId,
     required this.redirect,
+    this.returnToCaller = false,
+    this.successBody,
+    this.failedBody,
+    this.cancelledBody,
   });
 
   final ApiClient api;
   final RealtimeClient? realtime;
   final String orderId;
   final PaymentRedirect redirect;
+
+  /// Server purchase flow: Done pops just this page with
+  /// true (paid) / false, so the caller can refresh the server
+  /// list and open the new server. Default keeps the old
+  /// pop-to-first-route behaviour for wallet/plan payments.
+  final bool returnToCaller;
+
+  /// Optional result copy overrides (purchase flow talks about
+  /// the server, not balance/plan).
+  final String? successBody;
+  final String? failedBody;
+  final String? cancelledBody;
 
   @override
   State<PaymentResultPage> createState() => _PaymentResultPageState();
@@ -357,19 +373,22 @@ class _PaymentResultPageState extends State<PaymentResultPage> {
       icon = Icons.check_circle_outline;
       color = AppColors.green;
       title = 'Payment successful';
-      body = 'Your balance / plan has been updated. '
-          'Order ${widget.orderId} is confirmed by the server.';
+      body = widget.successBody ??
+          'Your balance / plan has been updated. '
+              'Order ${widget.orderId} is confirmed by the server.';
     } else if (failed) {
       icon = Icons.error_outline;
       color = AppColors.red;
       title = 'Payment failed';
-      body = 'No balance was added. You can try again from Wallet. '
-          'Order ${widget.orderId}.';
+      body = widget.failedBody ??
+          'No balance was added. You can try again from Wallet. '
+              'Order ${widget.orderId}.';
     } else if (cancelled && (!_polling || _tries >= 2)) {
       icon = Icons.cancel_outlined;
       color = AppColors.amber;
       title = 'Payment cancelled';
-      body = 'You closed the payment page. No balance was added.';
+      body = widget.cancelledBody ??
+          'You closed the payment page. No balance was added.';
     } else if (_polling) {
       icon = Icons.hourglass_top_outlined;
       color = AppColors.cyan;
@@ -438,14 +457,28 @@ class _PaymentResultPageState extends State<PaymentResultPage> {
                   icon: Icons.check,
                   onPressed: !done
                       ? null
-                      : () => Navigator.of(context)
-                          .popUntil((route) => route.isFirst),
+                      : () {
+                          if (widget.returnToCaller) {
+                            Navigator.of(context).pop(paid);
+                          } else {
+                            Navigator.of(context)
+                                .popUntil((route) => route.isFirst);
+                          }
+                        },
                 ),
                 if (!done)
                   TextButton(
-                    onPressed: () => Navigator.of(context)
-                        .popUntil((route) => route.isFirst),
-                    child: const Text('Close, check later in Wallet'),
+                    onPressed: () {
+                      if (widget.returnToCaller) {
+                        Navigator.of(context).pop(false);
+                      } else {
+                        Navigator.of(context)
+                            .popUntil((route) => route.isFirst);
+                      }
+                    },
+                    child: Text(widget.returnToCaller
+                        ? 'Close, check later in Bots'
+                        : 'Close, check later in Wallet'),
                   ),
               ],
             ),

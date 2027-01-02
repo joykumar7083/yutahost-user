@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'bot_detail_premium.dart';
+import 'email_verify.dart';
 import 'screens.dart';
+import 'server_category.dart';
 import 'theme.dart';
 
-/// Pterodactyl-style "Create Server": name only. The server is
-/// created empty (stopped, startup main.py) on the account's
-/// active plan, then the bot detail opens on the Files tab so the
-/// user uploads their files right away.
+/// Pterodactyl-style "Create Server": name plus hosting type
+/// (Bot Hosting / Flask API Hosting) and runtime egg. The server
+/// is created empty and stopped on the account's active plan,
+/// then the bot detail opens on the Files tab so the user
+/// uploads their files right away.
 ///
 /// [onGoPlans] switches the home shell to the Plans tab (used when
 /// there is no active plan, including a backend 402). [onCreated]
@@ -60,7 +63,23 @@ class _CreateServerSheet extends StatefulWidget {
 
 class _CreateServerSheetState extends State<_CreateServerSheet> {
   final _name = TextEditingController();
+  String _category = 'bot';
+  String _egg = 'python_bot';
   bool _busy = false;
+
+  String get _startupHint => _egg == 'flask'
+      ? 'app.py on port 5000'
+      : _egg == 'fastapi'
+          ? 'main.py on port 8000'
+          : 'main.py';
+
+  Future<void> _verifyFirst() async {
+    await openVerifyEmail(context, session: widget.session);
+    try {
+      widget.session.user = await widget.session.api.me();
+    } catch (_) {}
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
@@ -69,6 +88,10 @@ class _CreateServerSheetState extends State<_CreateServerSheet> {
   }
 
   Future<void> _create() async {
+    if (widget.session.user.emailRequired) {
+      await _verifyFirst();
+      return;
+    }
     final name = _name.text.trim();
     if (name.isEmpty) {
       showMessage(context, 'Give your server a name first.',
@@ -78,7 +101,11 @@ class _CreateServerSheetState extends State<_CreateServerSheet> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final bot = await widget.session.api.createEmptyBot(name);
+      final bot = await widget.session.api.createEmptyBot(
+        name,
+        category: _category,
+        egg: _egg,
+      );
       if (!mounted) return;
       widget.onCreated?.call();
       // Capture the navigator before popping: this sheet's context
@@ -102,7 +129,16 @@ class _CreateServerSheetState extends State<_CreateServerSheet> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      if (e.statusCode == 402) {
+      if (e.statusCode == 403) {
+        // Unverified while email is configured.
+        showMessage(context, e.message, type: ToastType.error);
+        try {
+          widget.session.user = await widget.session.api.me();
+        } catch (_) {}
+        if (mounted && widget.session.user.emailRequired) {
+          await _verifyFirst();
+        }
+      } else if (e.statusCode == 402) {
         // No active plan on the backend side: explain and send
         // the user to Plans instead of leaving a dead sheet.
         final navigator = Navigator.of(context);
@@ -132,7 +168,8 @@ class _CreateServerSheetState extends State<_CreateServerSheet> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(
             20, 18, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -172,6 +209,25 @@ class _CreateServerSheetState extends State<_CreateServerSheet> {
               ],
             ),
             const SizedBox(height: 18),
+            if (user.emailRequired) ...[
+              EmailVerifyBanner(
+                session: widget.session,
+                onVerified: () {
+                  if (mounted) setState(() {});
+                },
+              ),
+              const SizedBox(height: 14),
+            ],
+            CategoryEggSelector(
+              category: _category,
+              egg: _egg,
+              enabled: hasPlan && !_busy,
+              onChanged: (category, egg) => setState(() {
+                _category = category;
+                _egg = egg;
+              }),
+            ),
+            const SizedBox(height: 6),
             TextField(
               controller: _name,
               enabled: hasPlan && !_busy,
@@ -215,7 +271,7 @@ class _CreateServerSheetState extends State<_CreateServerSheet> {
                       hasPlan
                           ? 'Your ${user.planName} plan will be used '
                               'for this server. It starts stopped with '
-                              'startup file main.py — upload your files '
+                              'startup $_startupHint — upload your files '
                               'in the Files tab, then press Start.'
                           : 'You need an active plan to create a '
                               'server. Buy a plan first, then come back '
@@ -244,7 +300,11 @@ class _CreateServerSheetState extends State<_CreateServerSheet> {
                               strokeWidth: 2, color: Colors.white),
                         )
                       : const Icon(Icons.add_rounded, size: 19),
-                  label: Text(_busy ? 'Creating...' : 'Create Server'),
+                  label: Text(_busy
+                      ? 'Creating...'
+                      : user.emailRequired
+                          ? 'Verify email to create'
+                          : 'Create Server'),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.blue,
                     foregroundColor: Colors.white,
@@ -287,7 +347,8 @@ class _CreateServerSheetState extends State<_CreateServerSheet> {
                 child: const Text('Cancel'),
               ),
             ),
-          ],
+            ],
+          ),
         ),
       ),
     );

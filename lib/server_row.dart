@@ -128,7 +128,9 @@ class ServerRow extends StatelessWidget {
                     IconTile(
                       icon: bot.isWebsite
                           ? Icons.language_outlined
-                          : Icons.smart_toy_outlined,
+                          : bot.isFlaskApi
+                              ? Icons.api_outlined
+                              : Icons.smart_toy_outlined,
                       gradient: bot.isWebsite
                           ? const LinearGradient(
                               colors: [Color(0xFF2FD08C), Color(0xFF7BE3B0)],
@@ -175,6 +177,16 @@ class ServerRow extends StatelessWidget {
                                 : FontWeight.w400,
                           ),
                         ),
+                        const SizedBox(height: 3),
+                        Text(
+                          _categoryLine,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 11.5,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -216,6 +228,16 @@ class ServerRow extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Category/egg subtitle, with the allocated port for Flask
+  /// API servers when the backend has assigned one.
+  String get _categoryLine {
+    final base = '${bot.categoryLabel} · ${bot.eggLabel}';
+    if (bot.isFlaskApi && bot.webPort != null) {
+      return '$base · Port ${bot.webPort}';
+    }
+    return base;
   }
 
   Widget _statusPill(Color color) {

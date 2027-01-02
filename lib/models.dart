@@ -28,6 +28,8 @@ class BotInfo {
     this.containerPort = 5000,
     this.webUrl,
     this.webDomainPending = false,
+    this.category = 'bot',
+    this.egg = 'python_bot',
   });
 
   final String id;
@@ -78,7 +80,41 @@ class BotInfo {
   final String? webUrl;
   final bool webDomainPending;
 
-  bool get isWebsite => kind == 'website';
+  /// Hosting category: 'bot' | 'flask_api' | 'website'. Websites
+  /// also carry kind == 'website'; older backends send neither
+  /// category nor egg, so both default to a plain Python bot.
+  final String category;
+
+  /// Runtime egg: 'python_bot' | 'flask' | 'fastapi'.
+  final String egg;
+
+  bool get isWebsite => kind == 'website' || category == 'website';
+  bool get isFlaskApi => category == 'flask_api';
+
+  /// "Bot Hosting" / "Flask API Hosting" / "Website".
+  String get categoryLabel {
+    switch (category) {
+      case 'flask_api':
+        return 'Flask API Hosting';
+      case 'website':
+        return 'Website';
+      default:
+        return 'Bot Hosting';
+    }
+  }
+
+  /// "Python Bot" / "Flask" / "FastAPI" ("PHP / Laravel" for sites).
+  String get eggLabel {
+    if (isWebsite) return 'PHP / Laravel';
+    switch (egg) {
+      case 'flask':
+        return 'Flask';
+      case 'fastapi':
+        return 'FastAPI';
+      default:
+        return 'Python Bot';
+    }
+  }
 
   bool get isRunning => status == 'running';
   bool get isSuspended => status.toLowerCase().contains('suspend');
@@ -183,6 +219,8 @@ class BotInfo {
     int? containerPort,
     Object? webUrl = _unset,
     bool? webDomainPending,
+    String? category,
+    String? egg,
   }) =>
       BotInfo(
         id: id,
@@ -214,9 +252,21 @@ class BotInfo {
         containerPort: containerPort ?? this.containerPort,
         webUrl: identical(webUrl, _unset) ? this.webUrl : webUrl as String?,
         webDomainPending: webDomainPending ?? this.webDomainPending,
+        category: category ?? this.category,
+        egg: egg ?? this.egg,
       );
 
-  factory BotInfo.fromJson(Map<String, dynamic> j) => BotInfo(
+  factory BotInfo.fromJson(Map<String, dynamic> j) {
+    final kind = '${j['kind'] ?? 'bot'}';
+    final rawCategory = (j['category'] as String?)?.trim();
+    final category = (rawCategory == null || rawCategory.isEmpty)
+        ? (kind == 'website' ? 'website' : 'bot')
+        : rawCategory;
+    final rawEgg = (j['egg'] as String?)?.trim();
+    final egg = (rawEgg == null || rawEgg.isEmpty)
+        ? (category == 'flask_api' ? 'flask' : 'python_bot')
+        : rawEgg;
+    return BotInfo(
         id: '${j['id'] ?? ''}',
         name: '${j['name'] ?? 'Unnamed bot'}',
         status: '${j['status'] ?? 'stopped'}',
@@ -232,7 +282,7 @@ class BotInfo {
         startupFile: '${j['startup_file'] ?? 'main.py'}',
         suspendReason: j['suspend_reason'] as String?,
         deleteAt: j['delete_at'] as String?,
-        kind: '${j['kind'] ?? 'bot'}',
+        kind: kind,
         subdomain: j['subdomain'] as String?,
         url: j['url'] as String?,
         docroot: j['docroot'] as String?,
@@ -246,7 +296,10 @@ class BotInfo {
             ? null
             : (j['web_url'] as String).trim(),
         webDomainPending: j['web_domain_pending'] == true,
+        category: category,
+        egg: egg,
       );
+  }
 
   static const List<BotInfo> demoBots = [
     BotInfo(
@@ -392,6 +445,10 @@ class UserInfo {
     this.referralCode,
     this.pendingPlanId,
     this.telegramLinked = false,
+    this.emailVerified = false,
+    this.emailNotifications = true,
+    this.emailConfigured = false,
+    this.emailRequired = false,
   });
 
   final String name;
@@ -406,6 +463,17 @@ class UserInfo {
   final String? referralCode;
   final String? pendingPlanId;
   final bool telegramLinked;
+
+  /// Email verification state from the backend. [emailConfigured]
+  /// is false when the server has no mail setup: then there is no
+  /// banner and no restriction. [emailRequired] is true only when
+  /// verification is configured AND this account is unverified;
+  /// buying/creating is restricted until verified, existing
+  /// servers keep working.
+  final bool emailVerified;
+  final bool emailNotifications;
+  final bool emailConfigured;
+  final bool emailRequired;
 
   /// Parsed plan expiry (naive backend timestamps are UTC, same
   /// convention as [BotInfo.expiresDate]).
@@ -428,9 +496,18 @@ class UserInfo {
     return expiry == null || expiry.isAfter(DateTime.now().toUtc());
   }
 
-  UserInfo copyWith({num? balanceBdt, String? planName}) => UserInfo(
+  UserInfo copyWith({
+    num? balanceBdt,
+    String? planName,
+    String? email,
+    bool? emailVerified,
+    bool? emailNotifications,
+    bool? emailConfigured,
+    bool? emailRequired,
+  }) =>
+      UserInfo(
         name: name,
-        email: email,
+        email: email ?? this.email,
         balanceBdt: balanceBdt ?? this.balanceBdt,
         planName: planName ?? this.planName,
         isDemo: isDemo,
@@ -441,9 +518,16 @@ class UserInfo {
         referralCode: referralCode,
         pendingPlanId: pendingPlanId,
         telegramLinked: telegramLinked,
+        emailVerified: emailVerified ?? this.emailVerified,
+        emailNotifications: emailNotifications ?? this.emailNotifications,
+        emailConfigured: emailConfigured ?? this.emailConfigured,
+        emailRequired: emailRequired ?? this.emailRequired,
       );
 
-  factory UserInfo.fromJson(Map<String, dynamic> j) => UserInfo(
+  factory UserInfo.fromJson(Map<String, dynamic> j) {
+    final verified = j['email_verified'] == true;
+    final configured = j['email_configured'] == true;
+    return UserInfo(
         name: '${j['name'] ?? 'User'}',
         email: '${j['email'] ?? ''}',
         balanceBdt: (j['balance'] as num?) ?? 0,
@@ -455,7 +539,18 @@ class UserInfo {
         referralCode: j['referral_code'] as String?,
         pendingPlanId: j['pending_plan_id'] as String?,
         telegramLinked: j['telegram_linked'] == true,
+        emailVerified: verified,
+        emailNotifications: j['email_notifications'] != false,
+        emailConfigured: configured,
+        // Older backends send none of the email fields: then
+        // configured is false and nothing is required (no fake
+        // restriction). If only email_required is missing, derive
+        // it from configured + unverified.
+        emailRequired: j['email_required'] is bool
+            ? j['email_required'] as bool
+            : (configured && !verified),
       );
+  }
 
   static const UserInfo demo = UserInfo(
     name: 'Demo User',
@@ -463,5 +558,6 @@ class UserInfo {
     balanceBdt: 0,
     planName: 'Demo',
     isDemo: true,
+    emailVerified: true,
   );
 }

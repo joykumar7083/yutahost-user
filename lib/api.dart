@@ -364,8 +364,16 @@ class ApiClient {
   /// the account's active plan, starts stopped with startup
   /// main.py. The user then uploads files in the Files tab.
   /// Throws [ApiException] 402 when there is no active plan.
-  Future<BotInfo> createEmptyBot(String name) async {
-    final body = await postJson('/api/bots/create-empty', {'name': name});
+  Future<BotInfo> createEmptyBot(
+    String name, {
+    String category = 'bot',
+    String egg = 'python_bot',
+  }) async {
+    final body = await postJson('/api/bots/create-empty', {
+      'name': name,
+      'category': category,
+      'egg': egg,
+    });
     final bot = body['bot'];
     return BotInfo.fromJson(
         bot is Map<String, dynamic> ? bot : body);
@@ -425,6 +433,80 @@ class ApiClient {
     return '$body';
   }
 
+  // ---- Email verification -------------------------------------------------
+  /// Send (or resend) the 6-digit verification code to the
+  /// account email. POST /api/auth/email/send-code {}
+  Future<Map<String, dynamic>> sendEmailCode() {
+    return postJson('/api/auth/email/send-code');
+  }
+
+  /// Verify the 6-digit code. Returns the updated user.
+  /// POST /api/auth/email/verify {code} -> {user}
+  Future<UserInfo> verifyEmail(String code) async {
+    final body = await postJson('/api/auth/email/verify', {
+      'code': code.trim(),
+    });
+    final user = body['user'];
+    return UserInfo.fromJson(
+        user is Map<String, dynamic> ? user : body);
+  }
+
+  /// Change the account email. The new address starts unverified.
+  /// POST /api/auth/email/change {email}
+  /// Returns the updated user when the backend sends one.
+  Future<UserInfo?> changeEmail(String email) async {
+    final body = await postJson('/api/auth/email/change', {
+      'email': email.trim(),
+    });
+    final user = body['user'];
+    return user is Map<String, dynamic> ? UserInfo.fromJson(user) : null;
+  }
+
+  /// Email notifications on/off.
+  /// PUT /api/account/email-notifications {enabled}
+  /// Returns the updated user when the backend sends one.
+  Future<UserInfo?> setEmailNotifications(bool enabled) async {
+    final body = await putJson('/api/account/email-notifications', {
+      'enabled': enabled,
+    });
+    final user = body['user'];
+    return user is Map<String, dynamic> ? UserInfo.fromJson(user) : null;
+  }
+
+  // ---- Server purchase ----------------------------------------------------
+  /// Buy a NEW server on [planId] in [category] ('bot' |
+  /// 'flask_api') with runtime [egg] ('python_bot' | 'flask' |
+  /// 'fastapi'), paid from wallet ('wallet') or through the
+  /// gateway ('online'). The backend sets the real price from
+  /// the plan id and applies [couponCode]; the app never sends a
+  /// price.
+  ///
+  /// Wallet success: {ok, bot, balance, order_id, status:'paid'}.
+  /// Wallet with not enough balance: 402 with a message.
+  /// Online: {order_id, payment_url, amount, discount,
+  /// status:'pending'}; a fully discounted order can come back
+  /// amount 0 / status 'paid' with the server already created.
+  /// Unverified account while email is configured: 403.
+  /// POST /api/servers/purchase
+  Future<PurchaseResult> purchaseServer({
+    required String planId,
+    required String category,
+    required String egg,
+    required String name,
+    String couponCode = '',
+    required String payWith,
+  }) async {
+    final body = await postJson('/api/servers/purchase', {
+      'plan_id': planId,
+      'category': category,
+      'egg': egg,
+      'name': name,
+      'coupon_code': couponCode.trim(),
+      'pay_with': payWith,
+    });
+    return PurchaseResult.fromJson(body);
+  }
+
   // ---- Orders / payment ---------------------------------------------------
   /// Ask OUR backend to create an order. For a plan, only [planId] is
   /// sent and the backend sets the price. For wallet top-up, [amountBdt]
@@ -460,5 +542,51 @@ class ApiClient {
     final body = await _get('/api/orders/$orderId') as Map<String, dynamic>;
     return OrderInfo.fromJson(
         (body['order'] as Map<String, dynamic>?) ?? body);
+  }
+}
+
+/// Result of POST /api/servers/purchase. Wallet purchases (and
+/// fully discounted online ones) come back already paid with the
+/// created [bot]; online purchases come back pending with a
+/// [paymentUrl] to open in the payment WebView, after which the
+/// order status is polled like every other payment.
+class PurchaseResult {
+  const PurchaseResult({
+    required this.status,
+    this.orderId = '',
+    this.paymentUrl,
+    this.amountBdt,
+    this.discountBdt,
+    this.balanceBdt,
+    this.bot,
+  });
+
+  /// 'paid' | 'pending' | other backend order status.
+  final String status;
+  final String orderId;
+  final String? paymentUrl;
+  final num? amountBdt;
+  final num? discountBdt;
+
+  /// Wallet balance after a wallet purchase, when sent.
+  final num? balanceBdt;
+
+  /// The created server, when the backend returns it.
+  final BotInfo? bot;
+
+  bool get isPaid => status == 'paid';
+
+  factory PurchaseResult.fromJson(Map<String, dynamic> j) {
+    final bot = j['bot'];
+    final url = (j['payment_url'] ?? j['checkout_url']) as String?;
+    return PurchaseResult(
+      status: '${j['status'] ?? 'pending'}',
+      orderId: '${j['order_id'] ?? j['id'] ?? ''}',
+      paymentUrl: (url == null || url.trim().isEmpty) ? null : url.trim(),
+      amountBdt: j['amount'] as num?,
+      discountBdt: j['discount'] as num?,
+      balanceBdt: j['balance'] as num?,
+      bot: bot is Map<String, dynamic> ? BotInfo.fromJson(bot) : null,
+    );
   }
 }

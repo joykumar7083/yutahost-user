@@ -449,33 +449,65 @@ class _AdminPremiumScreenState extends State<AdminPremiumScreen> {
         Builder(builder: (context) {
           final u = Map<String, dynamic>.from(raw as Map);
           final banned = (u['banned'] as num? ?? 0) != 0;
+          // Only badge when the backend sends the field, so an
+          // older backend never mislabels everyone unverified.
+          final hasEmailState = u.containsKey('email_verified');
+          final emailVerified = u['email_verified'] == true;
           return _card(
             onTap: () => _openUser(u),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${u['name'] ?? 'User'}',
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.text)),
-                      Text('${u['email'] ?? ''}',
-                          style: const TextStyle(
-                              color: AppColors.muted, fontSize: 12.5)),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Balance BDT ${u['balance_bdt'] ?? 0} - '
-                        '${u['plan_name'] ?? 'No plan'}',
-                        style: const TextStyle(
-                            color: AppColors.muted, fontSize: 12.5),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${u['name'] ?? 'User'}',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.text)),
+                          Text('${u['email'] ?? ''}',
+                              style: const TextStyle(
+                                  color: AppColors.muted, fontSize: 12.5)),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Balance BDT ${u['balance_bdt'] ?? 0} - '
+                            '${u['plan_name'] ?? 'No plan'}',
+                            style: const TextStyle(
+                                color: AppColors.muted, fontSize: 12.5),
+                          ),
+                        ],
                       ),
+                    ),
+                    if (hasEmailState)
+                      _pill(
+                        emailVerified ? 'VERIFIED' : 'UNVERIFIED',
+                        emailVerified ? AppColors.green : AppColors.amber,
+                      ),
+                    if (banned) ...[
+                      const SizedBox(width: 6),
+                      _pill('BANNED', AppColors.red),
                     ],
-                  ),
+                    const Icon(Icons.chevron_right, color: AppColors.muted),
+                  ],
                 ),
-                if (banned) _pill('BANNED', AppColors.red),
-                const Icon(Icons.chevron_right, color: AppColors.muted),
+                if (hasEmailState && !emailVerified) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.mark_email_read_outlined,
+                        size: 17),
+                    label: const Text('Verify email'),
+                    onPressed: _busy
+                        ? null
+                        : () => _act(
+                              () async => _req('POST',
+                                  '/api/admin/users/${u['id']}/verify-email'),
+                              'Email verified for ${u['email'] ?? 'user'}.',
+                            ),
+                  ),
+                ],
               ],
             ),
           );
@@ -521,9 +553,11 @@ class _AdminPremiumScreenState extends State<AdminPremiumScreen> {
                                   fontWeight: FontWeight.w800,
                                   color: AppColors.text)),
                           Text(
+                            '${b['kind'] == 'website' ? 'Website' : 'Bot'} - '
                             '${b['owner_email'] ?? ''} - '
                             '${b['plan_name'] ?? ''} - '
-                            'expires ${b['expires_at'] ?? '-'}',
+                            'expires ${b['expires_at'] ?? '-'}'
+                            '${b['url'] != null ? '\n${b['url']}' : ''}',
                             style: const TextStyle(
                                 color: AppColors.muted, fontSize: 12.5),
                           ),
