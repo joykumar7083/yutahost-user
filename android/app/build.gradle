@@ -4,6 +4,19 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+// Push (FCM) is optional. The google-services plugin is applied
+// ONLY when android/app/google-services.json exists, so builds
+// without Firebase setup keep working (push silently disabled,
+// in-app notifications unaffected). Before adding that file,
+// also declare the plugin in android/settings.gradle:
+//   id "com.google.gms.google-services" version "4.4.2" apply false
+// (or, on an old buildscript-style android/build.gradle, add
+// classpath 'com.google.gms:google-services:4.4.2').
+// See README.md "Push notifications (FCM) setup".
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+}
+
 // Fixed release signing: CI decodes the keystore from GitHub Secrets
 // and exports YUTAHOST_KEYSTORE_PATH + YUTAHOST_KEYSTORE_PASSWORD
 // (alias "yutahost", PKCS12). When the env vars are absent (local
@@ -18,6 +31,10 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // flutter_local_notifications requires core library
+        // desugaring to be enabled in the app module, otherwise
+        // the Android build fails. See README.md.
+        coreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -32,6 +49,8 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Recommended by flutter_local_notifications setup.
+        multiDexEnabled = true
     }
 
     lint {
@@ -62,4 +81,8 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
 }

@@ -561,3 +561,93 @@ class UserInfo {
     emailVerified: true,
   );
 }
+
+/// One in-app notification from GET /api/notifications.
+/// [data] carries the tap target:
+/// {screen: bot|wallet|ticket|home|plans, bot_id?, ticket_id?}.
+/// Every field defaults safely so an older/partial backend payload
+/// can never crash the notifications screen.
+class AppNotification {
+  const AppNotification({
+    required this.id,
+    this.type = 'info',
+    this.title = '',
+    this.body = '',
+    this.data = const {},
+    this.read = false,
+    this.createdAt = '',
+  });
+
+  final String id;
+  final String type;
+  final String title;
+  final String body;
+  final Map<String, dynamic> data;
+  final bool read;
+
+  /// Backend timestamp string (naive values are UTC, same
+  /// convention as [BotInfo.parseBackendUtc]).
+  final String createdAt;
+
+  String get screen => '${data['screen'] ?? 'home'}';
+
+  String? get botId {
+    final v = data['bot_id'];
+    if (v == null || '$v'.trim().isEmpty) return null;
+    return '$v';
+  }
+
+  String? get ticketId {
+    final v = data['ticket_id'];
+    if (v == null || '$v'.trim().isEmpty) return null;
+    return '$v';
+  }
+
+  DateTime? get createdDate => BotInfo.parseBackendUtc(createdAt);
+
+  /// "just now" / "5m ago" / "3h ago" / "2d ago" / "12 Jan 2027".
+  String get timeAgo {
+    final date = createdDate;
+    if (date == null) return '';
+    final diff = DateTime.now().toUtc().difference(date);
+    if (diff.inSeconds < 60) return 'just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) {
+      return diff.inDays == 1 ? '1d ago' : '${diff.inDays}d ago';
+    }
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    final local = date.toLocal();
+    return '${local.day} ${months[local.month - 1]} ${local.year}';
+  }
+
+  AppNotification copyWith({bool? read}) => AppNotification(
+        id: id,
+        type: type,
+        title: title,
+        body: body,
+        data: data,
+        read: read ?? this.read,
+        createdAt: createdAt,
+      );
+
+  factory AppNotification.fromJson(Map<String, dynamic> j) {
+    final rawData = j['data'];
+    return AppNotification(
+      id: '${j['id'] ?? ''}',
+      type: '${j['type'] ?? 'info'}',
+      title: '${j['title'] ?? ''}',
+      body: '${j['body'] ?? ''}',
+      data: rawData is Map<String, dynamic>
+          ? rawData
+          : rawData is Map
+              ? rawData.map((k, v) => MapEntry('$k', v))
+              : const {},
+      read: j['read'] == true,
+      createdAt: '${j['created_at'] ?? ''}',
+    );
+  }
+}

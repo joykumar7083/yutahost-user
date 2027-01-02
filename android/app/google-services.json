@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1070745155297",
+    "project_id": "yuta-hosting",
+    "storage_bucket": "yuta-hosting.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1070745155297:android:161aaba95bf81de06ea9a0",
+        "android_client_info": {
+          "package_name": "com.yuta.bothosting"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAEJudTi4ZQxnepoqptr2PHKzJJ-nR9wDI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

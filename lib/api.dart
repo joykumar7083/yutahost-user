@@ -506,6 +506,129 @@ class ApiClient {
     return OrderInfo.fromJson(
         (body['order'] as Map<String, dynamic>?) ?? body);
   }
+
+  // ---- Notifications ------------------------------------------------------
+  // Every method degrades safely on an older backend without these
+  // routes (404 -> empty / 0 / false, never a crash), so the bell
+  // and badge simply stay quiet until the backend ships them.
+  bool _isNotFound(Object e) => e is ApiException && e.statusCode == 404;
+
+  /// GET /api/notifications?limit=50&offset=0
+  /// -> {notifications: [...], unread_count}
+  Future<({List<AppNotification> items, int unreadCount})>
+      listNotifications({int limit = 50, int offset = 0}) async {
+    try {
+      final body = await _get('/api/notifications?limit=$limit&offset=$offset');
+      final map = body is Map<String, dynamic> ? body : const {};
+      final list = map['notifications'];
+      return (
+        items: list is List
+            ? list
+                .whereType<Map<String, dynamic>>()
+                .map(AppNotification.fromJson)
+                .toList()
+            : <AppNotification>[],
+        unreadCount: (map['unread_count'] as num?)?.toInt() ?? 0,
+      );
+    } catch (e) {
+      if (_isNotFound(e) || e is ServerNotConnected) {
+        return (items: <AppNotification>[], unreadCount: 0);
+      }
+      rethrow;
+    }
+  }
+
+  /// GET /api/notifications/unread-count -> {unread_count}
+  /// Badge refresh must never crash the shell: any failure is 0
+  /// only for 404/no-backend; other errors also return the safe
+  /// default here because callers treat this as best-effort.
+  Future<int> notificationUnreadCount() async {
+    try {
+      final body = await _get('/api/notifications/unread-count');
+      final map = body is Map<String, dynamic> ? body : const {};
+      return (map['unread_count'] as num?)?.toInt() ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// POST /api/notifications/{id}/read
+  Future<bool> markNotificationRead(String id) async {
+    try {
+      await _post('/api/notifications/${Uri.encodeComponent(id)}/read');
+      return true;
+    } catch (e) {
+      if (_isNotFound(e) || e is ServerNotConnected) return false;
+      rethrow;
+    }
+  }
+
+  /// POST /api/notifications/read-all
+  Future<bool> markAllNotificationsRead() async {
+    try {
+      await _post('/api/notifications/read-all');
+      return true;
+    } catch (e) {
+      if (_isNotFound(e) || e is ServerNotConnected) return false;
+      rethrow;
+    }
+  }
+
+  /// DELETE /api/notifications/{id}
+  Future<bool> deleteNotification(String id) async {
+    try {
+      await _send('DELETE', '/api/notifications/${Uri.encodeComponent(id)}');
+      return true;
+    } catch (e) {
+      if (_isNotFound(e) || e is ServerNotConnected) return false;
+      rethrow;
+    }
+  }
+
+  /// DELETE /api/notifications (clear all)
+  Future<bool> clearNotifications() async {
+    try {
+      await _send('DELETE', '/api/notifications');
+      return true;
+    } catch (e) {
+      if (_isNotFound(e) || e is ServerNotConnected) return false;
+      rethrow;
+    }
+  }
+
+  // ---- Push device registration -------------------------------------------
+  /// POST /api/devices/register {token, platform}
+  /// -> {ok, push_configured}. push_configured is false when the
+  /// server has no Firebase service account yet; the token is
+  /// still stored server-side for when it is configured.
+  Future<({bool ok, bool pushConfigured})> registerDevice(String token,
+      {String platform = 'android'}) async {
+    try {
+      final body = await _post('/api/devices/register', {
+        'token': token,
+        'platform': platform,
+      });
+      final map = body is Map<String, dynamic> ? body : const {};
+      return (
+        ok: map['ok'] != false,
+        pushConfigured: map['push_configured'] == true,
+      );
+    } catch (_) {
+      // Best-effort: an old backend (404) or a network blip must
+      // never break login. Next login / token refresh retries.
+      return (ok: false, pushConfigured: false);
+    }
+  }
+
+  /// POST /api/devices/unregister {token}
+  Future<bool> unregisterDevice(String token) async {
+    try {
+      await _post('/api/devices/unregister', {'token': token});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 }
 
 /// Result of POST /api/servers/purchase. Wallet purchases (and

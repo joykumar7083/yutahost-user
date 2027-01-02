@@ -9,7 +9,8 @@ import 'api.dart';
 
 /// One server-pushed event: {type, data, ts}.
 /// Types: connected, order_paid, order_failed, balance_changed,
-/// bot_status, bot_crashed, bot_expired.
+/// bot_status, bot_crashed, bot_expired, notification (data =
+/// the notification plus unread_count; see notifications.dart).
 class RealtimeEvent {
   const RealtimeEvent(this.type, this.data);
   final String type;

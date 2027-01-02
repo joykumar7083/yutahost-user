@@ -8,6 +8,7 @@ import 'create_server.dart';
 import 'email_verify.dart';
 import 'features.dart';
 import 'models.dart';
+import 'notifications.dart';
 import 'realtime.dart';
 import 'screens.dart';
 import 'server_row.dart';
@@ -270,6 +271,7 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
           ),
         ),
         LiveBadge(connected: widget.session.realtime.connected),
+        NotificationBell(session: widget.session, goTo: widget.goTo),
         const SizedBox(width: 4),
         IconButton(
           icon: const Icon(Icons.refresh_rounded,

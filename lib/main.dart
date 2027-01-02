@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,7 +10,10 @@ import 'dashboard_premium.dart';
 import 'developer_premium.dart';
 import 'email_verify.dart';
 import 'models.dart';
+import 'notifications.dart';
 import 'plans_premium.dart';
+import 'push.dart';
+import 'realtime.dart';
 import 'screens.dart';
 import 'settings_premium.dart';
 import 'update.dart';
@@ -24,6 +29,10 @@ Future<void> main() async {
     DeviceOrientation.landscapeRight,
   ]);
   final config = await AppConfig.load();
+  // Push setup (Firebase + local notifications). Silently a
+  // no-op when this build has no google-services.json, and it
+  // never requests permission before login.
+  await PushService.instance.initEarly();
   runApp(BotHostingApp(config: config));
 }
 
@@ -387,16 +396,84 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell>
+    with WidgetsBindingObserver {
   int _tab = 0;
+  StreamSubscription<RealtimeEvent>? _eventsSub;
+  bool _handlingTarget = false;
 
   @override
   void initState() {
     super.initState();
-    // Silent update check on launch; dialog only if a newer
-    // version is published (force update blocks until installed).
+    WidgetsBinding.instance.addObserver(this);
+    // Realtime notification events drive the Home bell badge.
+    widget.session.realtime.start();
+    _eventsSub = widget.session.realtime.events.listen((event) {
+      NotificationCenter.applyRealtimeEvent(event);
+    });
+    // A push tap may have queued a deep link before login; run
+    // it now that home is ready, and keep listening for later
+    // background taps while logged in.
+    PushService.instance.pendingTarget.addListener(_onPendingTarget);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) checkAppUpdate(context, widget.session);
+      if (!mounted) return;
+      // Silent update check on launch; dialog only if a newer
+      // version is published (force update blocks until installed).
+      checkAppUpdate(context, widget.session);
+      // Badge + push registration after login / session restore
+      // (permission is requested here, never before login).
+      NotificationCenter.refresh(widget.session.api);
+      PushService.instance.onLoggedIn(widget.session.api);
+      _onPendingTarget();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _eventsSub?.cancel();
+    PushService.instance.pendingTarget.removeListener(_onPendingTarget);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Reconcile the badge whenever the app comes back to front;
+    // pushes may have arrived while it was backgrounded.
+    if (state == AppLifecycleState.resumed) {
+      NotificationCenter.refresh(widget.session.api);
+    }
+  }
+
+  void _onPendingTarget() {
+    final target = PushService.instance.pendingTarget.value;
+    if (target == null || _handlingTarget || !mounted) return;
+    _handlingTarget = true;
+    PushService.instance.pendingTarget.value = null;
+    // Mark the in-app copy read when the payload identified it.
+    final notificationId = target.notificationId;
+    if (notificationId != null) {
+      widget.session.api
+          .markNotificationRead(notificationId)
+          .then((_) => NotificationCenter.refresh(widget.session.api))
+          .catchError((Object _) {});
+    }
+    if (target.isTabTarget) {
+      // Reveal the tab: close any pushed screen (settings,
+      // notifications, detail) sitting above the shell.
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+    openNotificationTarget(
+      context,
+      session: widget.session,
+      goTo: _goTo,
+      screen: target.screen,
+      botId: target.botId,
+      ticketId: target.ticketId,
+    ).whenComplete(() {
+      _handlingTarget = false;
+      // A second tap may have queued while this one was opening.
+      _onPendingTarget();
     });
   }
 
@@ -404,6 +481,10 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _logout() async {
     widget.session.realtime.stop();
+    // Unregister this device first, while the auth token is
+    // still valid, so the next account gets no old pushes.
+    await PushService.instance.onLogout(widget.session.api);
+    NotificationCenter.setUnread(0);
     await widget.session.api.logout();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(

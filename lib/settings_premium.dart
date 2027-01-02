@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'email_verify.dart';
 import 'features.dart';
+import 'push.dart';
 import 'screens.dart';
 import 'theme.dart';
 import 'update.dart';
@@ -20,11 +21,113 @@ class SettingsPremiumScreen extends StatefulWidget {
 
 class _SettingsPremiumScreenState extends State<SettingsPremiumScreen> {
   bool _emailBusy = false;
+  bool _pushBusy = false;
 
   @override
   void initState() {
     super.initState();
     _refreshUser();
+    // Honest push state (configured / denied / enabled) without
+    // prompting for permission just by opening Settings.
+    PushService.instance.refreshState();
+  }
+
+  Future<void> _setPush(bool enabled) async {
+    if (_pushBusy) return;
+    setState(() => _pushBusy = true);
+    try {
+      final result =
+          await PushService.instance.setEnabled(enabled, widget.session.api);
+      if (!mounted) return;
+      if (enabled && result == PushState.notConfigured) {
+        showMessage(
+          context,
+          'Push is not set up on this build yet. In-app '
+          'notifications still work from the bell on Home.',
+          type: ToastType.warning,
+        );
+      } else if (enabled && result == PushState.denied) {
+        showMessage(
+          context,
+          'Notification permission is off. Allow notifications '
+          'for YutaHost in your phone Settings, then try again.',
+          type: ToastType.warning,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pushBusy = false);
+    }
+  }
+
+  Widget _pushSection() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: AppColors.softShadow,
+      ),
+      child: ValueListenableBuilder<PushState>(
+        valueListenable: PushService.instance.state,
+        builder: (context, pushState, _) {
+          final subtitle = switch (pushState) {
+            PushState.enabled =>
+              'On. Payment, server and support alerts on this phone.',
+            PushState.denied =>
+              'Permission denied. Allow notifications for YutaHost '
+                  'in your phone Settings to turn push on.',
+            PushState.disabled =>
+              'Off on this phone. In-app notifications still '
+                  'arrive under the bell on Home.',
+            PushState.notConfigured =>
+              'Not set up on this build yet. In-app notifications '
+                  'still arrive under the bell on Home.',
+            PushState.unknown => 'Checking push status...',
+          };
+          return Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: AppColors.blue.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Icon(Icons.notifications_outlined,
+                    color: AppColors.blue, size: 21),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Push notifications',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 12.5,
+                          height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: pushState == PushState.enabled,
+                onChanged: _pushBusy ? null : _setPush,
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   /// Refresh the cached user so the email section (verified
@@ -262,6 +365,8 @@ class _SettingsPremiumScreenState extends State<SettingsPremiumScreen> {
                     borderRadius: BorderRadius.circular(24)),
               ),
             ),
+            const SizedBox(height: 18),
+            _pushSection(),
             const SizedBox(height: 18),
             _emailSection(),
             AccountExtras(session: widget.session),
