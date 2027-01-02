@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -56,35 +58,94 @@ class BotHostingApp extends StatelessWidget {
   }
 }
 
-class AppLogo extends StatelessWidget {
-  const AppLogo({super.key, this.size = 84});
+/// YUTA PYTHON HOSTING logo, decoded from the base64 text
+/// asset (assets/logo_base64.txt, the same file Gradle turns
+/// into the launcher mipmaps). Falls back to the gradient
+/// robot tile until the asset loads or if it ever fails.
+class AppLogo extends StatefulWidget {
+  const AppLogo({super.key, this.size = 84, this.animate = true});
   final double size;
+  final bool animate;
+
+  @override
+  State<AppLogo> createState() => _AppLogoState();
+}
+
+class _AppLogoState extends State<AppLogo> {
+  static Uint8List? _cachedBytes;
+  static Future<Uint8List?>? _loading;
+  Uint8List? _bytes = _cachedBytes;
+
+  static Future<Uint8List?> _loadBytes() async {
+    try {
+      final text =
+          await rootBundle.loadString('assets/logo_base64.txt');
+      final bytes =
+          base64Decode(text.replaceAll(RegExp(r'\s+'), ''));
+      _cachedBytes = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_bytes == null) {
+      _loading ??= _loadBytes();
+      _loading!.then((bytes) {
+        if (mounted && bytes != null) {
+          setState(() => _bytes = bytes);
+        }
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final size = widget.size;
+    final radius = BorderRadius.circular(size * 0.24);
+    final logo = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.blue.withValues(alpha: 0.30),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: _bytes != null
+            ? Image.memory(
+                _bytes!,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+              )
+            : Container(
+                decoration: const BoxDecoration(
+                  gradient: AppColors.gradient,
+                ),
+                child: Icon(Icons.smart_toy_outlined,
+                    color: Colors.white, size: size * 0.52),
+              ),
+      ),
+    );
+    if (!widget.animate) return logo;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.82, end: 1),
       duration: const Duration(milliseconds: 650),
       curve: Curves.easeOutBack,
       builder: (context, scale, child) =>
           Transform.scale(scale: scale, child: child),
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          gradient: AppColors.gradient,
-          borderRadius: BorderRadius.circular(size * 0.28),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.blue.withValues(alpha: 0.30),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Icon(Icons.smart_toy_outlined,
-            color: Colors.white, size: size * 0.52),
-      ),
+      child: logo,
     );
   }
 }
@@ -518,16 +579,7 @@ class _HomeShellState extends State<HomeShell>
       appBar: AppBar(
         title: Row(
           children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                gradient: AppColors.gradient,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Icon(Icons.smart_toy_outlined,
-                  color: Colors.white, size: 19),
-            ),
+            const AppLogo(size: 34, animate: false),
             const SizedBox(width: 10),
             const Text('YutaHost'),
           ],

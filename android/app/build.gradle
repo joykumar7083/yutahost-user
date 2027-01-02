@@ -25,6 +25,19 @@ if (file('google-services.json').exists()) {
 def yutahostKeystorePath = System.getenv("YUTAHOST_KEYSTORE_PATH")
 def yutahostKeystorePassword = System.getenv("YUTAHOST_KEYSTORE_PASSWORD")
 
+// Launcher icon: the YUTA PYTHON HOSTING logo is stored as
+// base64 text in assets/logo_base64.txt (512px PNG, repo stays
+// UTF-8-only, no binary PNG committed). The task below decodes
+// it and generates mipmap densities into a generated res dir,
+// registered in sourceSets and wired before resource merging,
+// so @mipmap/ic_launcher in the manifest resolves at build time.
+// NOTE: if the repo already contains res/mipmap-*/ic_launcher.*
+// (default Flutter icon / adaptive icon xml), those must be
+// removed, otherwise the resource merger sees duplicates.
+def yutahostIconResDir =
+        layout.buildDirectory.dir("generated/yutahostIconRes").get().asFile
+def yutahostLogoBase64 = file("../../assets/logo_base64.txt")
+
 android {
     namespace = "com.yuta.bothosting"
     compileSdk = flutter.compileSdkVersion
@@ -58,6 +71,12 @@ android {
         abortOnError = false
     }
 
+    sourceSets {
+        main {
+            res.srcDirs += yutahostIconResDir
+        }
+    }
+
     signingConfigs {
         release {
             if (yutahostKeystorePath) {
@@ -81,6 +100,68 @@ android {
 
 flutter {
     source = "../.."
+}
+
+def generateYutaHostLauncherIcons =
+        tasks.register("generateYutaHostLauncherIcons") {
+    description = "Generates mipmap launcher icons from assets/logo_base64.txt"
+    inputs.file(yutahostLogoBase64)
+    outputs.dir(yutahostIconResDir)
+    doLast {
+        def encoded = inputs.files.singleFile
+                .getText("UTF-8").replaceAll(/\s+/, "")
+        def bytes = java.util.Base64.decoder.decode(encoded)
+        def source = javax.imageio.ImageIO.read(
+                new java.io.ByteArrayInputStream(bytes))
+        if (source == null) {
+            throw new GradleException(
+                    "Could not decode assets/logo_base64.txt as an image")
+        }
+        def densities = [
+                mdpi   : 48,
+                hdpi   : 72,
+                xhdpi  : 96,
+                xxhdpi : 144,
+                xxxhdpi: 192,
+        ]
+        densities.each { density, px ->
+            def dir = new File(outputs.files.singleFile,
+                    "mipmap-${density}")
+            dir.mkdirs()
+            def scaled = new java.awt.image.BufferedImage(
+                    px, px, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+            def graphics = scaled.createGraphics()
+            try {
+                graphics.setRenderingHint(
+                        java.awt.RenderingHints.KEY_INTERPOLATION,
+                        java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+                graphics.setRenderingHint(
+                        java.awt.RenderingHints.KEY_RENDERING,
+                        java.awt.RenderingHints.VALUE_RENDER_QUALITY)
+                graphics.setRenderingHint(
+                        java.awt.RenderingHints.KEY_ANTIALIASING,
+                        java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+                graphics.drawImage(source, 0, 0, px, px, null)
+            } finally {
+                graphics.dispose()
+            }
+            def out = new File(dir, "ic_launcher.png")
+            if (!javax.imageio.ImageIO.write(scaled, "png", out)) {
+                throw new GradleException(
+                        "Could not write launcher icon ${out}")
+            }
+        }
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn generateYutaHostLauncherIcons
+}
+
+// Resource merging (and AAPT linking after it) must see the
+// generated mipmaps, so wire the generator in explicitly too.
+tasks.matching { it.name ==~ /merge.*Resources/ }.configureEach {
+    dependsOn generateYutaHostLauncherIcons
 }
 
 dependencies {

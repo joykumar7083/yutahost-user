@@ -89,13 +89,17 @@ class BotInfo {
   final String egg;
 
   bool get isWebsite => kind == 'website' || category == 'website';
-  bool get isFlaskApi => category == 'flask_api';
+
+  /// Flask/FastAPI egg counts too, so an older/partial payload
+  /// that sends the egg but no category never hides the
+  /// allocated port / URL.
+  bool get isFlaskApi =>
+      category == 'flask_api' || egg == 'flask' || egg == 'fastapi';
 
   /// "Bot Hosting" / "Flask API Hosting" / "Website".
   String get categoryLabel {
+    if (isFlaskApi) return 'Flask API Hosting';
     switch (category) {
-      case 'flask_api':
-        return 'Flask API Hosting';
       case 'website':
         return 'Website';
       default:
@@ -259,10 +263,14 @@ class BotInfo {
   factory BotInfo.fromJson(Map<String, dynamic> j) {
     final kind = '${j['kind'] ?? 'bot'}';
     final rawCategory = (j['category'] as String?)?.trim();
-    final category = (rawCategory == null || rawCategory.isEmpty)
-        ? (kind == 'website' ? 'website' : 'bot')
-        : rawCategory;
     final rawEgg = (j['egg'] as String?)?.trim();
+    final category = (rawCategory == null || rawCategory.isEmpty)
+        ? (kind == 'website'
+            ? 'website'
+            : (rawEgg == 'flask' || rawEgg == 'fastapi')
+                ? 'flask_api'
+                : 'bot')
+        : rawCategory;
     final egg = (rawEgg == null || rawEgg.isEmpty)
         ? (category == 'flask_api' ? 'flask' : 'python_bot')
         : rawEgg;
@@ -290,7 +298,10 @@ class BotInfo {
         dbUser: j['db_user'] as String?,
         dbConfigured: j['db_configured'] == true,
         webPortEnabled: j['web_port_enabled'] == true,
-        webPort: (j['web_port'] as num?)?.toInt(),
+        // web_port is the source; allocated_port is an accepted
+        // alias so the allocated port shows either way.
+        webPort: ((j['web_port'] ?? j['allocated_port']) as num?)
+            ?.toInt(),
         containerPort: (j['container_port'] as num?)?.toInt() ?? 5000,
         webUrl: (j['web_url'] as String?)?.trim().isEmpty ?? true
             ? null

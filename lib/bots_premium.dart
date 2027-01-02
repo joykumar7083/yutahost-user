@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'bot_detail_premium.dart';
-import 'create_server.dart';
 import 'features.dart';
 import 'models.dart';
 import 'realtime.dart';
@@ -21,8 +20,8 @@ class BotsPremiumScreen extends StatefulWidget {
       {super.key, required this.session, required this.goTo});
   final Session session;
 
-  /// Switches the home shell tab (Plans = 3, for Create Server
-  /// when there is no active plan).
+  /// Switches the home shell tab (Plans = 3; Create Server
+  /// goes there so servers are created by purchasing a plan).
   final void Function(int tab) goTo;
 
   @override
@@ -297,15 +296,9 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
     }
   }
 
-  Future<void> _createServer() async {
-    await showCreateServerSheet(
-      context,
-      session: widget.session,
-      onGoPlans: () => widget.goTo(3),
-      onCreated: () => _load(silent: true),
-    );
-    _load(silent: true);
-  }
+  /// Create Server now goes to Plans (tab 3): servers are
+  /// created by purchasing a plan there.
+  void _createServer() => widget.goTo(3);
 
   Future<void> _openBot(BotInfo bot) async {
     if (bot.isAdminSuspended) {
@@ -537,8 +530,9 @@ class _BotsPremiumScreenState extends State<BotsPremiumScreen> {
                     color: AppColors.text)),
             SizedBox(height: 4),
             Text(
-              'Tap Create Server for an empty server, or Upload Bot '
-              'to add your .py or .zip file directly.',
+              'Tap Create Server to choose a plan in Plans and '
+              'purchase a server, or Upload Bot to add your .py '
+              'or .zip file directly.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted, height: 1.45),
             ),

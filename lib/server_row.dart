@@ -187,6 +187,36 @@ class ServerRow extends StatelessWidget {
                             fontSize: 11.5,
                           ),
                         ),
+                        if (bot.isFlaskApi) ...[
+                          const SizedBox(height: 4),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.router_outlined,
+                                size: 14,
+                                color: bot.webPort == null
+                                    ? AppColors.amber
+                                    : AppColors.blue,
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  _flaskLine,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: bot.webPort == null
+                                        ? AppColors.amber
+                                        : AppColors.blue,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -230,14 +260,24 @@ class ServerRow extends StatelessWidget {
     );
   }
 
-  /// Category/egg subtitle, with the allocated port for Flask
-  /// API servers when the backend has assigned one.
-  String get _categoryLine {
-    final base = '${bot.categoryLabel} · ${bot.eggLabel}';
-    if (bot.isFlaskApi && bot.webPort != null) {
-      return '$base · Port ${bot.webPort}';
+  /// Category/egg subtitle. The allocated port gets its own
+  /// prominent line below (see [_flaskLine]), never the
+  /// container port.
+  String get _categoryLine => '${bot.categoryLabel} · ${bot.eggLabel}';
+
+  /// Allocated port + public URL for Flask API servers, or an
+  /// honest pending / not-allocated state. Shown regardless of
+  /// the web-port toggle or domain-pending flag, so an
+  /// allocated port is never hidden.
+  String get _flaskLine {
+    final url = (bot.webUrl ?? '').trim();
+    if (bot.webPort != null) {
+      return url.isNotEmpty
+          ? 'Port ${bot.webPort} · $url'
+          : 'Port ${bot.webPort} · Domain setup pending';
     }
-    return base;
+    if (url.isNotEmpty) return url;
+    return 'Port not allocated yet — open server to enable';
   }
 
   Widget _statusPill(Color color) {

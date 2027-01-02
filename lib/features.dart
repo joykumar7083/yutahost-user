@@ -486,6 +486,10 @@ class _WalletExtrasState extends State<WalletExtras> {
   List<dynamic> _tx = const [];
   bool _loaded = false;
 
+  /// Latest 10 first; "View all" expands the full ledger.
+  bool _showAll = false;
+  static const int _collapsedCount = 10;
+
   @override
   void initState() {
     super.initState();
@@ -514,10 +518,23 @@ class _WalletExtrasState extends State<WalletExtras> {
         const SizedBox(height: 22),
         Row(
           children: [
-            const Expanded(
-              child: Text('Transactions',
-                  style:
-                      TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Transactions',
+                      style: TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.w900)),
+                  if (_loaded && _tx.isNotEmpty)
+                    Text(
+                      _showAll || _tx.length <= _collapsedCount
+                          ? '${_tx.length} total'
+                          : 'Latest $_collapsedCount of ${_tx.length}',
+                      style: const TextStyle(
+                          color: AppColors.muted, fontSize: 12),
+                    ),
+                ],
+              ),
             ),
             IconButton(
                 icon: const Icon(Icons.refresh),
@@ -525,43 +542,77 @@ class _WalletExtrasState extends State<WalletExtras> {
                 onPressed: _load),
           ],
         ),
+        const SizedBox(height: 10),
         if (!_loaded)
-          const Text('Loading...', style: TextStyle(color: AppColors.muted))
+          _dashedBox(
+            child: const Row(
+              children: [
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2.2),
+                ),
+                SizedBox(width: 12),
+                Text('Loading transactions...',
+                    style: TextStyle(color: AppColors.muted)),
+              ],
+            ),
+          )
         else if (_tx.isEmpty)
-          const Text('No transactions yet.',
-              style: TextStyle(color: AppColors.muted))
-        else
-          GlassCard(
+          _dashedBox(
+            child: const Row(
+              children: [
+                Icon(Icons.receipt_long_outlined,
+                    color: AppColors.muted, size: 20),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text('No transactions yet.',
+                      style: TextStyle(color: AppColors.muted)),
+                ),
+              ],
+            ),
+          )
+        else ...[
+          AnimatedSize(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
             child: Column(
               children: [
-                for (final t in _tx.take(30))
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    leading: Icon(
-                      (t['amount_bdt'] as num) >= 0
-                          ? Icons.arrow_downward
-                          : Icons.arrow_upward,
-                      color: (t['amount_bdt'] as num) >= 0
-                          ? AppColors.green
-                          : AppColors.amber,
-                      size: 19,
-                    ),
-                    title: Text('${t['reason']}',
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(
-                        '${t['created_at']} UTC - balance BDT ${t['balance_after']}',
-                        style: const TextStyle(
-                            color: AppColors.muted, fontSize: 12)),
-                    trailing: Text(
-                      '${(t['amount_bdt'] as num) >= 0 ? '+' : ''}'
-                      'BDT ${t['amount_bdt']}',
-                      style: const TextStyle(fontWeight: FontWeight.w900),
-                    ),
+                for (final t in (_showAll
+                    ? _tx
+                    : _tx.take(_collapsedCount).toList()))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _transactionCard(t),
                   ),
               ],
             ),
           ),
+          if (_tx.length > _collapsedCount)
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () =>
+                    setState(() => _showAll = !_showAll),
+                icon: Icon(
+                    _showAll
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    size: 19),
+                label: Text(_showAll
+                    ? 'Show less'
+                    : 'View all ${_tx.length} transactions'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                  textStyle: const TextStyle(
+                      fontSize: 13.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+        ],
         const SizedBox(height: 20),
         GlassCard(
           child: _tile(
@@ -578,6 +629,208 @@ class _WalletExtrasState extends State<WalletExtras> {
       ],
     );
   }
+
+  /// Soft white card with a dashed border (receipt style).
+  Widget _dashedBox({required Widget child}) {
+    return CustomPaint(
+      foregroundPainter: const _DashedBorderPainter(
+        color: AppColors.cardBorder,
+        radius: 18,
+      ),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: AppColors.softShadow,
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _transactionCard(dynamic raw) {
+    final t = raw is Map ? raw : const {};
+    final amount = (t['amount_bdt'] as num?) ?? 0;
+    final credit = amount >= 0;
+    final color = credit ? AppColors.green : AppColors.red;
+    final status = _statusLabel(t);
+    final statusColor = status == 'Completed'
+        ? AppColors.green
+        : (status == 'Pending' ? AppColors.amber : AppColors.red);
+    final balanceAfter = t['balance_after'];
+    return _dashedBox(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: credit ? AppColors.greenSoft : AppColors.redSoft,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(
+              credit
+                  ? Icons.south_west_rounded
+                  : Icons.north_east_rounded,
+              color: color,
+              size: 19,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _titleLabel('${t['reason'] ?? 'Transaction'}'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    color: AppColors.text,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  balanceAfter == null
+                      ? _dateLabel('${t['created_at'] ?? ''}')
+                      : '${_dateLabel('${t['created_at'] ?? ''}')}'
+                          ' · Balance BDT $balanceAfter',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: AppColors.muted, fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${credit ? '+' : '-'}BDT '
+                '${_amountLabel(amount.abs())}',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 13.5,
+                  color: color,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  status,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _amountLabel(num amount) =>
+      amount == amount.roundToDouble()
+          ? '${amount.toInt()}'
+          : amount.toStringAsFixed(2);
+
+  /// Ledger rows have no status field (a row exists only once
+  /// the balance moved), so they are Completed unless the
+  /// backend ever sends an explicit status.
+  String _statusLabel(Map<dynamic, dynamic> t) {
+    final raw = '${t['status'] ?? ''}'.trim().toLowerCase();
+    if (raw.isEmpty || raw == 'paid' || raw == 'success') {
+      return 'Completed';
+    }
+    return raw[0].toUpperCase() + raw.substring(1);
+  }
+
+  String _titleLabel(String reason) {
+    const known = {
+      'wallet_topup': 'Add balance',
+      'admin_adjustment': 'Balance adjustment',
+      'referral': 'Referral bonus',
+      'refund': 'Refund',
+      'refund_server_create': 'Server refund',
+    };
+    final mapped = known[reason.trim().toLowerCase()];
+    if (mapped != null) return mapped;
+    final words = reason
+        .replaceAll(RegExp(r'[_-]+'), ' ')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .map((w) => w[0].toUpperCase() + w.substring(1));
+    final title = words.join(' ');
+    return title.isEmpty ? 'Transaction' : title;
+  }
+
+  /// Backend timestamps are UTC "yyyy-MM-dd HH:mm:ss".
+  String _dateLabel(String raw) {
+    final parsed =
+        DateTime.tryParse('${raw.trim().replaceFirst(' ', 'T')}Z');
+    if (parsed == null) return raw.trim();
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    final hh = parsed.hour.toString().padLeft(2, '0');
+    final mm = parsed.minute.toString().padLeft(2, '0');
+    return '${parsed.day} ${months[parsed.month - 1]} '
+        '${parsed.year} · $hh:$mm UTC';
+  }
+}
+
+/// Dashed rounded-rectangle border, drawn as a foreground
+/// painter so the card fill/shadow stay untouched.
+class _DashedBorderPainter extends CustomPainter {
+  const _DashedBorderPainter({required this.color, required this.radius});
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius(
+        Offset.zero & size,
+        Radius.circular(radius),
+      ).deflate(0.7));
+    const dash = 6.0;
+    const gap = 5.0;
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final end =
+            distance + dash > metric.length ? metric.length : distance + dash;
+        canvas.drawPath(metric.extractPath(distance, end), paint);
+        distance = end + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorderPainter old) =>
+      old.color != color || old.radius != radius;
 }
 
 /// Dedicated Invoices page: order list + receipt download.

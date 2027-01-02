@@ -1452,11 +1452,16 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     if (!_bot.isFlaskApi) return base;
     final url = (_bot.webUrl ?? '').trim();
     final parts = <String>[base];
-    if (_bot.webPort != null) parts.add('Port ${_bot.webPort}');
+    if (_bot.webPort != null) {
+      parts.add('Allocated port ${_bot.webPort}');
+    }
     if (url.isNotEmpty) {
       parts.add(url);
-    } else if (_bot.webDomainPending) {
+    } else if (_bot.webPort != null) {
+      // Allocated but no URL yet, whatever the pending flag says.
       parts.add('Domain setup pending');
+    } else {
+      parts.add('Port not allocated yet — open server to enable');
     }
     return parts.join(' · ');
   }
@@ -1470,9 +1475,9 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     final hint = _bot.isWebsite
         ? 'PHP / Laravel website'
         : _bot.egg == 'flask'
-            ? 'Startup file app.py, listens on port 5000'
+            ? 'Startup file app.py · Port allocated automatically'
             : _bot.egg == 'fastapi'
-                ? 'Startup file main.py, listens on port 8000'
+                ? 'Startup file main.py · Port allocated automatically'
                 : 'Startup file main.py, no web port';
     return Container(
       padding: const EdgeInsets.all(18),
@@ -1522,14 +1527,9 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
             if (_bot.webPort != null)
               _webInfoRow(
                 Icons.router_outlined,
-                'Allocated host port',
+                'Allocated port',
                 '${_bot.webPort}',
               ),
-            _webInfoRow(
-              Icons.settings_ethernet_outlined,
-              'Container port',
-              '${_bot.containerPort}',
-            ),
             if (url.isNotEmpty) ...[
               _webInfoRow(Icons.link_outlined, 'Public URL', url),
               const SizedBox(height: 6),
@@ -1552,7 +1552,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                   ),
                 ],
               ),
-            ] else if (_bot.webDomainPending)
+            ] else if (_bot.webPort != null)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
@@ -1560,18 +1560,18 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                   color: AppColors.amberSoft,
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Row(
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.hourglass_top_outlined,
+                    const Icon(Icons.hourglass_top_outlined,
                         color: AppColors.amber, size: 18),
-                    SizedBox(width: 8),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Domain setup pending — no public URL yet. '
-                        'The allocated port above is reserved for '
-                        'this server.',
-                        style: TextStyle(
+                        'Allocated port ${_bot.webPort} is reserved '
+                        'for this server.',
+                        style: const TextStyle(
                             color: AppColors.amber,
                             fontSize: 12.5,
                             height: 1.45),
@@ -1582,9 +1582,13 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
               )
             else
               const Text(
-                'No public URL yet. It will appear here once the '
-                'server returns it.',
-                style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+                'Port not allocated yet — open server to enable. '
+                'Turn on Web port below to get an allocated port.',
+                style: TextStyle(
+                    color: AppColors.amber,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.45),
               ),
           ],
         ],
@@ -1593,8 +1597,9 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
   }
 
   /// Flask/FastAPI web port card (More tab, bots only).
-  /// Enable/disable + container port, allocated host port, public
-  /// URL with copy/open, honest domain-pending state.
+  /// Allocated port + public URL first (always visible when a
+  /// port is allocated, toggle on or off); the app port inside
+  /// the server stays as a clearly labelled advanced edit.
   Widget _webPortCard() {
     final enabled = _bot.webPortEnabled;
     final url = (_bot.webUrl ?? '').trim();
@@ -1647,16 +1652,109 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                 ),
             ],
           ),
+          if (_bot.webPort != null) ...[
+            const SizedBox(height: 16),
+            _webInfoRow(
+              Icons.router_outlined,
+              'Allocated port',
+              '${_bot.webPort}',
+            ),
+            if (url.isNotEmpty) ...[
+              _webInfoRow(Icons.link_outlined, 'Public URL', url),
+              const SizedBox(height: 2),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _copy(url, 'web URL'),
+                      icon: const Icon(Icons.copy_outlined, size: 17),
+                      label: const Text('Copy URL'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => _openWebUrl(url),
+                      icon: const Icon(Icons.open_in_new_outlined,
+                          size: 17),
+                      label: const Text('Open'),
+                    ),
+                  ),
+                ],
+              ),
+            ] else
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.amberSoft,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.hourglass_top_outlined,
+                        color: AppColors.amber, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Domain setup pending — allocated port '
+                        '${_bot.webPort} is reserved for this '
+                        'server, but there is no public URL yet.',
+                        style: const TextStyle(
+                            color: AppColors.amber,
+                            fontSize: 12.5,
+                            height: 1.45),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ] else if (url.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _webInfoRow(Icons.link_outlined, 'Public URL', url),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _copy(url, 'web URL'),
+                    icon: const Icon(Icons.copy_outlined, size: 17),
+                    label: const Text('Copy URL'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => _openWebUrl(url),
+                    icon: const Icon(Icons.open_in_new_outlined,
+                        size: 17),
+                    label: const Text('Open'),
+                  ),
+                ),
+              ],
+            ),
+          ] else if (_bot.isFlaskApi) ...[
+            const SizedBox(height: 16),
+            const Text(
+              'Port not allocated yet — open server to enable. '
+              'Turn on the switch above to get an allocated port.',
+              style: TextStyle(
+                  color: AppColors.amber,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.45),
+            ),
+          ],
           const SizedBox(height: 16),
           TextField(
             controller: _webPortController,
             enabled: !_webBusy && !_isSuspended,
             keyboardType: TextInputType.number,
             decoration: const InputDecoration(
-              labelText: 'Container port',
-              hintText: '5000',
-              helperText: 'Your Flask app must listen on 0.0.0.0:\$PORT '
-                  '(this port). Default 5000.',
+              labelText: 'App port inside server',
+              helperText: 'Advanced: your app must listen on '
+                  '0.0.0.0:\$PORT inside the server. This is not '
+                  'your allocated port.',
               helperMaxLines: 2,
               prefixIcon: Icon(Icons.settings_ethernet_outlined),
             ),
@@ -1669,12 +1767,15 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
                   ? null
                   : () => _saveWebPort(enabled),
               icon: const Icon(Icons.save_outlined, size: 17),
-              label: Text(enabled ? 'Save port' : 'Save port (stays off)'),
+              label: Text(enabled
+                  ? 'Save app port'
+                  : 'Save app port (stays off)'),
             ),
           ),
           const SizedBox(height: 6),
           const Text(
-            'Changing the container port needs a restart to take effect.',
+            'Changing the app port inside server needs a restart '
+            'to take effect.',
             style: TextStyle(color: AppColors.muted, fontSize: 12),
           ),
           if (_webError != null) ...[
@@ -1703,71 +1804,13 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
               ),
             ),
           ],
-          if (enabled) ...[
+          if (enabled && _bot.webPort == null && url.isEmpty) ...[
             const SizedBox(height: 14),
-            if (_bot.webPort != null)
-              _webInfoRow(
-                Icons.router_outlined,
-                'Allocated host port',
-                '${_bot.webPort}',
-              ),
-            if (url.isNotEmpty) ...[
-              _webInfoRow(Icons.link_outlined, 'Public URL', url),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _copy(url, 'web URL'),
-                      icon: const Icon(Icons.copy_outlined, size: 17),
-                      label: const Text('Copy URL'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () => _openWebUrl(url),
-                      icon: const Icon(Icons.open_in_new_outlined, size: 17),
-                      label: const Text('Open'),
-                    ),
-                  ),
-                ],
-              ),
-            ] else if (_bot.webDomainPending) ...[
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.amberSoft,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.hourglass_top_outlined,
-                        color: AppColors.amber, size: 18),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Domain setup pending — the web port is on, '
-                        'but the public domain is not set up on the '
-                        'server yet, so there is no public URL yet.',
-                        style: TextStyle(
-                            color: AppColors.amber,
-                            fontSize: 12.5,
-                            height: 1.45),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ] else ...[
-              const Text(
-                'Web port is on. The public URL will appear here '
-                'once the server returns it.',
-                style: TextStyle(color: AppColors.muted, fontSize: 12.5),
-              ),
-            ],
+            const Text(
+              'Web port is on. Your allocated port and public URL '
+              'will appear here once the server returns them.',
+              style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+            ),
           ],
         ],
       ),
@@ -1808,7 +1851,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     final value = int.tryParse(_webPortController.text.trim());
     if (value == null || value < 1024 || value > 65535) {
       setState(() => _webError =
-          'Enter a container port between 1024 and 65535 (default 5000).');
+          'Enter an app port inside server between 1024 and 65535.');
       return null;
     }
     return value;
@@ -1871,6 +1914,7 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
     final m = nested is Map<String, dynamic> ? nested : r;
     final hasWebFields = m.containsKey('web_port_enabled') ||
         m.containsKey('web_port') ||
+        m.containsKey('allocated_port') ||
         m.containsKey('container_port') ||
         m.containsKey('web_url') ||
         m.containsKey('web_domain_pending');
@@ -1884,14 +1928,25 @@ class _BotDetailPremiumScreenState extends State<BotDetailPremiumScreen> {
       );
     }
     final rawUrl = (m['web_url'] as String?)?.trim();
+    final hasPortField =
+        m.containsKey('web_port') || m.containsKey('allocated_port');
     return _bot.copyWith(
       webPortEnabled:
           m['web_port_enabled'] is bool ? m['web_port_enabled'] as bool : enabled,
-      webPort: (m['web_port'] as num?)?.toInt(),
+      // web_port is the source; allocated_port is an alias.
+      // A response that omits the port keeps the allocated one
+      // instead of hiding it.
+      webPort: hasPortField
+          ? ((m['web_port'] ?? m['allocated_port']) as num?)?.toInt()
+          : (enabled ? _bot.webPort : null),
       containerPort:
           (m['container_port'] as num?)?.toInt() ?? containerPort,
-      webUrl: (rawUrl == null || rawUrl.isEmpty) ? null : rawUrl,
-      webDomainPending: m['web_domain_pending'] == true,
+      webUrl: m.containsKey('web_url')
+          ? ((rawUrl == null || rawUrl.isEmpty) ? null : rawUrl)
+          : (enabled ? _bot.webUrl : null),
+      webDomainPending: m.containsKey('web_domain_pending')
+          ? m['web_domain_pending'] == true
+          : (enabled ? _bot.webDomainPending : false),
     );
   }
 

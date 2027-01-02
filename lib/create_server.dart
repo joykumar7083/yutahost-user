@@ -68,9 +68,9 @@ class _CreateServerSheetState extends State<_CreateServerSheet> {
   bool _busy = false;
 
   String get _startupHint => _egg == 'flask'
-      ? 'app.py on port 5000'
+      ? 'app.py · Port allocated automatically'
       : _egg == 'fastapi'
-          ? 'main.py on port 8000'
+          ? 'main.py · Port allocated automatically'
           : 'main.py';
 
   Future<void> _verifyFirst() async {

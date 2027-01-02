@@ -8,8 +8,9 @@ import 'theme.dart';
 ///
 /// - Bot Hosting ('bot') -> Python Bot ('python_bot'), main.py
 /// - Flask API Hosting ('flask_api') -> Flask ('flask'),
-///   app.py on port 5000, or FastAPI ('fastapi'), main.py on
-///   port 8000. Flask API servers get an allocated web port.
+///   app.py, or FastAPI ('fastapi'), main.py. Flask API
+///   servers get a port allocated automatically; that
+///   allocated port is the one shown to the user.
 class EggOption {
   const EggOption({
     required this.category,
@@ -23,7 +24,7 @@ class EggOption {
   final String egg;
   final String label;
 
-  /// Startup file + port hint shown under the egg.
+  /// Startup file + allocated-port hint shown under the egg.
   final String hint;
   final IconData icon;
 }
@@ -40,14 +41,14 @@ const List<EggOption> kEggOptions = [
     category: 'flask_api',
     egg: 'flask',
     label: 'Flask',
-    hint: 'Startup file app.py, listens on port 5000',
+    hint: 'Startup file app.py · Port allocated automatically',
     icon: Icons.api_outlined,
   ),
   EggOption(
     category: 'flask_api',
     egg: 'fastapi',
     label: 'FastAPI',
-    hint: 'Startup file main.py, listens on port 8000',
+    hint: 'Startup file main.py · Port allocated automatically',
     icon: Icons.bolt_outlined,
   ),
 ];

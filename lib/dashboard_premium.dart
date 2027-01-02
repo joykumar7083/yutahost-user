@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'bot_detail_premium.dart';
-import 'create_server.dart';
 import 'email_verify.dart';
 import 'features.dart';
 import 'models.dart';
@@ -97,15 +96,9 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
 
   bool _isSuspended(BotInfo bot) => bot.isSuspended;
 
-  Future<void> _createServer() async {
-    await showCreateServerSheet(
-      context,
-      session: widget.session,
-      onGoPlans: () => widget.goTo(3),
-      onCreated: () => _load(silent: true),
-    );
-    _load(silent: true);
-  }
+  /// Create Server now goes to Plans (tab 3): servers are
+  /// created by purchasing a plan there.
+  void _createServer() => widget.goTo(3);
 
   @override
   Widget build(BuildContext context) {
@@ -600,8 +593,8 @@ class _DashboardPremiumScreenState extends State<DashboardPremiumScreen> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Create an empty server and upload your files, or '
-              'upload a bot file directly.',
+              'Tap Create Server to choose a plan in Plans and '
+              'purchase a server, or upload a bot file directly.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted, fontSize: 13),
             ),

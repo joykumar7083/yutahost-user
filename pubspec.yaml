@@ -1,7 +1,7 @@
 name: bot_hosting_app
 description: Python / Telegram bot hosting app (YUTA). UI + backend API client; real bot running needs the VPS/Docker backend described in README.md.
 publish_to: 'none'
-version: 1.10.2+18
+version: 1.10.3+19
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -30,3 +30,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    # YUTA PYTHON HOSTING logo, base64 text (512px PNG) so the
+    # repo stays UTF-8-only: decoded in-app for splash/login/
+    # header, and by Gradle to generate the launcher mipmaps.
+    - assets/logo_base64.txt

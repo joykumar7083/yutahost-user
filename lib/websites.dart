@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import 'api.dart';
 import 'features.dart';
@@ -793,6 +794,8 @@ class _DatabaseTabState extends State<_DatabaseTab> {
   bool _loading = true;
   bool _busy = false;
   bool _showPassword = false;
+  bool _phpMyAdminBusy = false;
+  String? _phpMyAdminMessage;
 
   @override
   void initState() {
@@ -857,6 +860,59 @@ class _DatabaseTabState extends State<_DatabaseTab> {
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Ask the backend for a phpMyAdmin link for this site.
+  /// The app never handles database credentials here: the
+  /// backend returns either a URL to open in-app, or
+  /// configured:false while phpMyAdmin is not set up yet.
+  Future<void> _openPhpMyAdmin() async {
+    if (_phpMyAdminBusy) return;
+    setState(() {
+      _phpMyAdminBusy = true;
+      _phpMyAdminMessage = null;
+    });
+    try {
+      final r = await widget.session.api
+          .postJson('/api/websites/${widget.site.id}/phpmyadmin');
+      if (!mounted) return;
+      final rawUrl =
+          '${r['url'] ?? r['phpmyadmin_url'] ?? ''}'.trim();
+      final uri = Uri.tryParse(rawUrl);
+      final hasUrl = uri != null &&
+          (uri.scheme == 'https' || uri.scheme == 'http') &&
+          uri.host.isNotEmpty;
+      if (r['configured'] == false || !hasUrl) {
+        final message = '${r['message'] ?? ''}'.trim().isNotEmpty
+            ? '${r['message']}'.trim()
+            : 'phpMyAdmin setup pending — it is not set up on '
+                'the server yet, so there is no link to open.';
+        setState(() => _phpMyAdminMessage = message);
+        showMessage(context, message, type: ToastType.warning);
+        return;
+      }
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => _PhpMyAdminWebViewPage(url: rawUrl),
+        ),
+      );
+    } on ServerNotConnected {
+      if (mounted) await showServerNotConnected(context);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _phpMyAdminMessage = e.message);
+        showMessage(context, e.message, type: ToastType.error);
+      }
+    } catch (_) {
+      if (mounted) {
+        const message =
+            'Could not open phpMyAdmin. Try again.';
+        setState(() => _phpMyAdminMessage = message);
+        showMessage(context, message, type: ToastType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _phpMyAdminBusy = false);
     }
   }
 
@@ -947,6 +1003,61 @@ class _DatabaseTabState extends State<_DatabaseTab> {
                   label: const Text('Reset database password'),
                 ),
               ],
+              const SizedBox(height: 16),
+              const Divider(height: 1),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: _phpMyAdminBusy ? null : _openPhpMyAdmin,
+                icon: _phpMyAdminBusy
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.table_chart_outlined,
+                        size: 18),
+                label: Text(_phpMyAdminBusy
+                    ? 'Opening phpMyAdmin...'
+                    : 'Open phpMyAdmin'),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Manage this site database in phpMyAdmin, '
+                'inside the app.',
+                style:
+                    TextStyle(color: AppColors.muted, fontSize: 12.5),
+              ),
+              if (_phpMyAdminMessage != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.amberSoft,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.hourglass_top_outlined,
+                          color: AppColors.amber, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _phpMyAdminMessage!,
+                          style: const TextStyle(
+                              color: AppColors.amber,
+                              fontSize: 12.5,
+                              height: 1.45),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -986,6 +1097,70 @@ class _DatabaseTabState extends State<_DatabaseTab> {
               }
             },
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// In-app phpMyAdmin, same WebView pattern as the payment
+/// page: JavaScript on, loading bar, close button. The URL
+/// comes from the backend; no credentials pass through here.
+class _PhpMyAdminWebViewPage extends StatefulWidget {
+  const _PhpMyAdminWebViewPage({required this.url});
+  final String url;
+
+  @override
+  State<_PhpMyAdminWebViewPage> createState() =>
+      _PhpMyAdminWebViewPageState();
+}
+
+class _PhpMyAdminWebViewPageState
+    extends State<_PhpMyAdminWebViewPage> {
+  late final WebViewController _controller;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(AppColors.bg)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageStarted: (_) {
+            if (mounted) setState(() => _loading = true);
+          },
+          onPageFinished: (_) {
+            if (mounted) setState(() => _loading = false);
+          },
+          onWebResourceError: (_) {
+            if (mounted) setState(() => _loading = false);
+          },
+        ),
+      )
+      ..loadRequest(Uri.parse(widget.url));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('phpMyAdmin'),
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          tooltip: 'Close phpMyAdmin',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ),
+      body: Stack(
+        children: [
+          WebViewWidget(controller: _controller),
+          if (_loading)
+            const LinearProgressIndicator(
+              color: AppColors.cyan,
+              backgroundColor: AppColors.card,
+            ),
         ],
       ),
     );
