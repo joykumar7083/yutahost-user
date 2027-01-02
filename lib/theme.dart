@@ -748,7 +748,7 @@ Future<void> showServerNotConnected(BuildContext context) {
     message:
         'This action needs the hosting backend, which is not reachable right now. '
         'Nothing was uploaded, started, or charged.\n\n'
-        'Check your connection or the server URL in Settings and try again.',
+        'Check your connection and try again.',
   );
 }
 

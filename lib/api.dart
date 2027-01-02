@@ -15,7 +15,7 @@ class ServerNotConnected implements Exception {
   const ServerNotConnected();
   @override
   String toString() =>
-      'Server not connected. Set the backend URL in Settings first.';
+      'Server not connected. Check your connection and try again.';
 }
 
 class ApiException implements Exception {
@@ -123,7 +123,7 @@ class ApiClient {
     } on ApiException {
       rethrow;
     } catch (_) {
-      throw const ApiException('Cannot reach server. Check the server URL.');
+      throw const ApiException('Cannot reach server. Check your connection and try again.');
     }
   }
 
@@ -139,7 +139,7 @@ class ApiClient {
     } on ApiException {
       rethrow;
     } catch (_) {
-      throw const ApiException('Cannot reach server. Check the server URL.');
+      throw const ApiException('Cannot reach server. Check your connection and try again.');
     }
   }
 
@@ -157,7 +157,7 @@ class ApiClient {
     } on ApiException {
       rethrow;
     } catch (_) {
-      throw const ApiException('Cannot reach server. Check the server URL.');
+      throw const ApiException('Cannot reach server. Check your connection and try again.');
     }
   }
 
@@ -242,43 +242,6 @@ class ApiClient {
       rethrow;
     } catch (_) {
       throw const ApiException('Upload failed. Cannot reach server.');
-    }
-  }
-
-  // ---- Admin (X-Admin-Token, token entered by admin, never hardcoded) --
-  Future<Map<String, dynamic>> adminRequest(
-      String method, String path, String adminToken,
-      [Map<String, dynamic>? data]) async {
-    _requireBackend();
-    try {
-      final req = http.Request(method, _uri(path))
-        ..headers.addAll({
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'X-Admin-Token': adminToken,
-        })
-        ..body = jsonEncode(data ?? const {});
-      final streamed = await req.send().timeout(_timeout);
-      final res = await http.Response.fromStream(streamed);
-      dynamic body;
-      try {
-        body = res.body.isEmpty ? null : jsonDecode(res.body);
-      } catch (_) {
-        body = null;
-      }
-      if (res.statusCode >= 200 && res.statusCode < 300) {
-        return body is Map<String, dynamic> ? body : {'data': body};
-      }
-      final msg = (body is Map && body['detail'] != null)
-          ? '${body['detail']}'
-          : 'Server error (${res.statusCode}). Try again.';
-      throw ApiException(msg, res.statusCode);
-    } on TimeoutException {
-      throw const ApiException('Server took too long. Check connection.');
-    } on ApiException {
-      rethrow;
-    } catch (_) {
-      throw const ApiException('Cannot reach server. Check the server URL.');
     }
   }
 

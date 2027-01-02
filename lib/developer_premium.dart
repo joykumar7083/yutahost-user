@@ -114,8 +114,8 @@ class DeveloperPremiumScreen extends StatelessWidget {
           delayMs: 60,
           child: MenuRowCard(
             icon: Icons.settings_outlined,
-            title: 'Server settings',
-            subtitle: 'Backend URL, updates and account',
+            title: 'Settings',
+            subtitle: 'Updates and account',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => SettingsPremiumScreen(session: session),
@@ -138,7 +138,7 @@ class DeveloperPremiumScreen extends StatelessWidget {
               SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'YutaHost v1.9.0. Running a real bot needs the hosting '
+                  'YutaHost v1.9.1. Running a real bot needs the hosting '
                   'backend on a server you control. For payment help, message '
                   'on Telegram with your order ID.',
                   style: TextStyle(

@@ -1,18 +1,12 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// App configuration.
-///
-/// Backend base URL resolution order:
-/// 1. Value saved in-app (Settings -> Server URL)
-/// 2. Compile-time: --dart-define=API_BASE_URL=https://api.example.com
-/// 3. Empty  -> DEMO mode. Demo mode never fakes a successful
-///    payment, upload, or bot action; those show "Server not connected".
+/// App configuration. The backend address is baked into the app
+/// and is never shown in the UI or editable by users.
 class AppConfig {
   AppConfig._(this.baseUrl);
 
   final String baseUrl;
 
-  static const String _prefKey = 'api_base_url';
   static const String _envUrl = String.fromEnvironment('API_BASE_URL',
       defaultValue: 'https://yutahost.duckdns.org');
 
@@ -20,21 +14,14 @@ class AppConfig {
   bool get isDemo => !hasBackend;
 
   static Future<AppConfig> load() async {
+    // Migration: older versions let users save a custom server
+    // address and an admin token on the phone. Both are removed
+    // from the user app, so clear them and always use the
+    // baked-in backend.
     final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString(_prefKey) ?? '';
-    final url = saved.trim().isNotEmpty ? saved.trim() : _envUrl.trim();
-    return AppConfig._(_stripTrailingSlash(url));
-  }
-
-  Future<AppConfig> saveBaseUrl(String url) async {
-    final clean = _stripTrailingSlash(url.trim());
-    final prefs = await SharedPreferences.getInstance();
-    if (clean.isEmpty) {
-      await prefs.remove(_prefKey);
-    } else {
-      await prefs.setString(_prefKey, clean);
-    }
-    return AppConfig._(clean);
+    await prefs.remove('api_base_url');
+    await prefs.remove('admin_token');
+    return AppConfig._(_stripTrailingSlash(_envUrl.trim()));
   }
 
   static String _stripTrailingSlash(String url) =>

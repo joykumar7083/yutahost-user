@@ -28,12 +28,6 @@ class Session {
 
   bool get isDemo => config.isDemo || user.isDemo;
 
-  Future<void> updateBaseUrl(String url) async {
-    config = await config.saveBaseUrl(url);
-    api = ApiClient(config);
-    await api.loadToken();
-    realtime.restart();
-  }
 
   /// Apply a balance/plan event to the cached user. Returns true
   /// if anything changed (caller setState/refreshes).
@@ -85,8 +79,7 @@ Widget demoBanner() {
         Expanded(
           child: Text(
             'DEMO MODE - server not connected. Sample data only; '
-            'upload, payment and bot actions are disabled until the '
-            'backend URL is set in Settings.',
+            'upload, payment and bot actions are disabled.',
             style: TextStyle(
                 color: AppColors.amber, fontSize: 12, height: 1.35),
           ),
@@ -1908,10 +1901,10 @@ class DeveloperScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Server settings',
+                    Text('Settings',
                         style: TextStyle(fontWeight: FontWeight.w900)),
                     Text(
-                      'Backend URL, demo mode and account',
+                      'Updates and account',
                       style:
                           TextStyle(color: AppColors.muted, fontSize: 12.5),
                     ),
@@ -1948,117 +1941,24 @@ class DeveloperScreen extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------- Settings
-class SettingsScreen extends StatefulWidget {
+/// Legacy settings entry (kept for the old developer screen):
+/// update check + account only. The backend address is baked
+/// into the app and is never shown or editable.
+class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.session});
   final Session session;
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
-}
-
-class _SettingsScreenState extends State<SettingsScreen> {
-  late final TextEditingController _url =
-      TextEditingController(text: widget.session.config.baseUrl);
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    _url.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final url = _url.text.trim();
-    if (url.isNotEmpty &&
-        !url.startsWith('https://') &&
-        !url.startsWith('http://')) {
-      showMessage(context, 'URL must start with https://');
-      return;
-    }
-    setState(() => _busy = true);
-    await widget.session.updateBaseUrl(url);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    showMessage(
-      context,
-      url.isEmpty
-          ? 'Demo mode on. Server disconnected.'
-          : 'Server URL saved. Log in again to use the real backend.',
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Server Settings')),
+      appBar: AppBar(title: const Text('Settings')),
       body: PageBackground(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
           children: [
-            GlassCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        widget.session.config.hasBackend
-                            ? Icons.cloud_done_outlined
-                            : Icons.cloud_off_outlined,
-                        color: widget.session.config.hasBackend
-                            ? AppColors.green
-                            : AppColors.amber,
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        widget.session.config.hasBackend
-                            ? 'Backend configured'
-                            : 'Demo mode - no backend',
-                        style: const TextStyle(fontWeight: FontWeight.w900),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    widget.session.config.hasBackend
-                        ? widget.session.config.baseUrl
-                        : 'Upload, payment and bot actions show '
-                            '"Server not connected" until a backend '
-                            'URL is saved here.',
-                    style:
-                        const TextStyle(color: AppColors.muted, height: 1.45),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            TextField(
-              controller: _url,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              decoration: const InputDecoration(
-                labelText: 'Backend API base URL',
-                hintText: 'https://api.yourdomain.com',
-                prefixIcon: Icon(Icons.dns_outlined),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'This is YOUR backend server URL only. Never put a '
-              'payment secret, panel admin key, or bot token here.',
-              style: TextStyle(color: AppColors.muted, fontSize: 12.5),
-            ),
-            const SizedBox(height: 20),
-            GradientButton(
-              label: 'Save Server URL',
-              icon: Icons.save_outlined,
-              loading: _busy,
-              onPressed: _save,
-            ),
-            const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: () =>
-                  checkAppUpdate(context, widget.session, manual: true),
+                  checkAppUpdate(context, session, manual: true),
               icon: const Icon(Icons.system_update_outlined),
               label: const Text('Check for update'),
               style: OutlinedButton.styleFrom(
@@ -2067,24 +1967,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     borderRadius: BorderRadius.circular(24)),
               ),
             ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: () async {
-                _url.clear();
-                await _save();
-              },
-              icon: const Icon(Icons.science_outlined),
-              label: const Text('Use Demo Mode'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.amber,
-                side: BorderSide(
-                    color: AppColors.amber.withValues(alpha: 0.55)),
-                minimumSize: const Size.fromHeight(50),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24)),
-              ),
-            ),
-            AccountExtras(session: widget.session),
+            AccountExtras(session: session),
           ],
         ),
       ),

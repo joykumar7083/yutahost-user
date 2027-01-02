@@ -28,7 +28,7 @@ class RealtimeEvent {
 abstract class _ReconnectingSocket {
   _ReconnectingSocket(this.apiOf);
 
-  /// Session swaps its ApiClient when the backend URL changes, so
+  /// Session owns its ApiClient, so
   /// always read the current one through this callback.
   final ApiClient Function() apiOf;
 
@@ -54,7 +54,7 @@ abstract class _ReconnectingSocket {
     _connect();
   }
 
-  /// Force a fresh connection (backend URL / account changed).
+  /// Force a fresh connection (account changed).
   void restart() {
     _attempt = 0;
     _teardown();
@@ -86,7 +86,7 @@ abstract class _ReconnectingSocket {
     if (!_started || _disposed) return;
     final uri = socketUri();
     if (uri == null) {
-      // No backend URL or no login token yet; check again shortly
+      // No login token yet; check again shortly
       // (login / Settings may provide one without restarting the app).
       _scheduleReconnect(fixed: const Duration(seconds: 5));
       return;

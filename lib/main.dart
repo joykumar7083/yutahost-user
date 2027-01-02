@@ -243,15 +243,6 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  Future<void> _openSettings() async {
-    final session = Session(config: _config, user: UserInfo.demo);
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-          builder: (_) => SettingsPremiumScreen(session: session)),
-    );
-    if (!mounted) return;
-    setState(() => _config = session.config);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -358,14 +349,6 @@ class _AuthScreenState extends State<AuthScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
-              TextButton.icon(
-                onPressed: _openSettings,
-                icon: const Icon(Icons.dns_outlined, size: 18),
-                label: Text(_config.hasBackend
-                    ? 'Server: ${_config.baseUrl}'
-                    : 'Set backend server URL'),
-              ),
             ],
           ),
         ),
@@ -464,7 +447,7 @@ class _HomeShellState extends State<HomeShell> {
         actions: [
           IconButton(
             icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Server settings',
+            tooltip: 'Settings',
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(
                   builder: (_) => SettingsPremiumScreen(session: session)),
